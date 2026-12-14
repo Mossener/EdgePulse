@@ -17,11 +17,12 @@
 ## 目录
 
 - [1. 系统架构与核心流水线](#1-系统架构与核心流水线)
-- [2. 关键性能优化设计](#2-关键性能优化设计)
-- [3. 目录结构与源码职责](#3-目录结构与源码职责)
-- [4. C ABI 接口与参数手册](#4-c-abi-接口与参数手册)
-- [5. 完整实测基准](#5-完整实测基准)
-- [6. 构建与快速接入](#6-构建与快速接入)
+- [2. 与 MVTec HALCON 算子全面对比](#2-与-mvtec-halcon-算子全面对比)
+- [3. 关键性能优化设计](#3-关键性能优化设计)
+- [4. 目录结构与源码职责](#4-目录结构与源码职责)
+- [5. C ABI 接口与参数手册](#5-c-abi-接口与参数手册)
+- [6. 完整实测基准](#6-完整实测基准)
+- [7. 构建与快速接入](#7-构建与快速接入)
 
 ---
 
@@ -88,7 +89,41 @@ flowchart LR
 
 ---
 
-## 2. 关键性能优化设计
+## 2. 与 MVTec HALCON 算子全面对比
+
+`shapematch` 在设计上直接对标 MVTec HALCON 24.11 的形状匹配算子族，力求在**接口语义可平滑替换**的前提下，通过现代 AVX2 SIMD、延迟瓦片与直通 Gauss-Newton 实现更低的延迟与零商业授权成本。
+
+### 2.1 算子接口与功能映射
+
+| 能力维度 | `shapematch` (C ABI) | MVTec HALCON 24.11 | 兼容性与差异说明 |
+| :--- | :--- | :--- | :--- |
+| **图像模板创建** | `sm_create_model` | `create_shape_model` | 语义一致；支持自动层数、Otsu 自动对比度、Steger 轮廓清理 |
+| **轮廓 / XLD 建模** | `sm_create_model_from_contour` | `create_shape_model_xld` | `contour_reference=1` 对齐 HALCON 包围盒中心参考点（验证偏差 **0.0013 px**） |
+| **单尺度匹配** | `sm_find_model` (`scale_step=0`) | `find_shape_model` | 支持 `angle_start/extent`、`min_score`、`max_overlap`、`greediness` |
+| **等比多尺度匹配** | `sm_find_model` (`scale_step>0`) | `find_scaled_shape_model` | 单一入口统一处理，无需切换模型句柄或单独创建 scaled 模型 |
+| **各向异性缩放匹配** | `sm_find_model` (`row/col_scale_step>0`) | `find_aniso_shape_model` | 支持行/列独立缩放搜索与 4×4/5×5 亚像素精修 |
+| **极性模式 (`Metric`)** | `USE_POLARITY` / `IGNORE_GLOBAL_POLARITY` / `IGNORE_LOCAL_POLARITY` | `'use_polarity'` / `'ignore_global_polarity'` / `'ignore_local_polarity'` | 完整支持三种极性；轮廓模式额外提供 0 命中跨极性自动兜底与结构守卫 |
+| **亚像素精修** | `NONE` / `INTERPOLATION` / `LEAST_SQUARES` | `'none'` / `'interpolation'` / `'least_squares'` | `LEAST_SQUARES` 采用直通 Strided Gauss-Newton，收敛快且精度与 HALCON 对齐 |
+| **模型轮廓导出** | `sm_get_model_contours` | `get_shape_model_contours` | 导出经 Steger 双向链接清理后的有序连续折线与 `contour_id`，可直接渲染 |
+| **模型信息与角度步长** | `sm_get_model_info` / `sm_auto_angle_step` | `get_shape_model_params` | 暴露各层点数、自动对比度、参考点与半径推导步长 |
+| **透视 / 局部变形匹配** | 暂不支持 | `find_planar_uncalib_deformable_model` 等 | 本引擎专注刚体 + 等比/各向异性缩放 2D 定位 |
+
+### 2.2 核心参数与工程特性对比
+
+| 对比项 | `shapematch` | MVTec HALCON 24.11 |
+| :--- | :--- | :--- |
+| **部署形态与体积** | 单文件静态链接 `shapematch.dll`（**~1.27 MB**），零外部依赖 | 商业运行时（`halcon.dll` 等整套依赖，百 MB 级 + 加密狗/License） |
+| **授权与可控性** | 全源码自主可控，支持针对特定工位/大图定制底层算子 | 闭源商业授权，按节点收费 |
+| **对比度阈值换算** | `contrast` 为内部 Sobel 幅值门限，与 HALCON `sobel_amp` 换算比约 **×0.62**（传 `0` 均走自适应） | `Contrast` 对应 HALCON 内部幅度标度 |
+| **10MP–50MP 大图策略** | Level 0 / Level 1 采用 **64×64 懒加载梯度瓦片 + SAT 剪枝**，跳过 93.75% 无关像素，50MP 中位 **14.7 ms** | 全图金字塔或需上层手动裁剪 ROI / 降采样配合 |
+| **跨帧极性翻转（低对比度）** | 内置 `mag >= 3.5` 底噪过滤 + 连通性结构守卫，CKV LED 55 帧 **0 FP**、跨帧 **12.2–16.0 ms** | 需调优 `ignore_local_polarity` 与 `MinContrast` 防止杂乱背景误检 |
+| **同图同参实测速度** | `green-dot`（n=7 交错）：**3.55 ms**（3.31–3.75 ms） | `green-dot`（n=7 交错）：**4.05 ms**（3.88–4.30 ms），**`shapematch` 快 12%** |
+| **实测定位精度** | HALCON 19 工程集 `known-transform`：**0.29 px / 0.024°**（max 0.65 px / 0.054°）；XLD 参考点对齐偏差 **0.0013 px** | 亚像素级工业标杆（两者在常规场景处于同一精度量级） |
+| **硬件要求** | Windows x64，CPU 需支持 **AVX2 + FMA** | 支持 x86/x64/ARM 及可选 GPU/OpenCL 加速 |
+
+---
+
+## 3. 关键性能优化设计
 
 | 优化维度 | 核心机制 | 带来的收益 |
 | :--- | :--- | :--- |
@@ -101,7 +136,7 @@ flowchart LR
 
 ---
 
-## 3. 目录结构与源码职责
+## 4. 目录结构与源码职责
 
 当前仓库仅包含纯算子源码、头文件、构建脚本、最小探针与预编译产物（共 28 个文件）：
 
@@ -129,9 +164,9 @@ shapematch/
 
 ---
 
-## 4. C ABI 接口与参数手册
+## 5. C ABI 接口与参数手册
 
-### 4.1 导出函数一览（10 个）
+### 5.1 导出函数一览（10 个）
 
 ```c
 void        sm_default_create_params(SmCreateParams* params);
@@ -160,7 +195,7 @@ const char* sm_version(void);
 
 > **返回码 `SmStatus`**：`0 = SM_OK`，失败为负值（`-1 ARGUMENT` / `-2 IMAGE` / `-3 MODEL_TOO_SMALL` / `-4 NO_MEMORY` / `-5 LEVELS` / `-6 INTERNAL`）。
 
-### 4.2 建模参数 `SmCreateParams`
+### 5.2 建模参数 `SmCreateParams`
 
 | 字段 | 类型 | 默认值 | 说明 |
 | :--- | :--- | :--- | :--- |
@@ -174,7 +209,7 @@ const char* sm_version(void);
 | `min_contrast` | `double` | `0.0` | 滞后低阈值 / 场景有效梯度底噪门限，`0` 为自动 |
 | `contour_reference` | `int32_t` | `0` | 轮廓模型参考点：`0` = 点质心，`1` = 包围盒中心（与 HALCON `create_shape_model_xld` 严格对齐） |
 
-### 4.3 查找参数 `SmFindParams`
+### 5.3 查找参数 `SmFindParams`
 
 | 字段 | 类型 | 默认值 | 说明 |
 | :--- | :--- | :--- | :--- |
@@ -188,7 +223,7 @@ const char* sm_version(void);
 | `scale_min` / `scale_max` / `scale_step` | `double` | `1.0 / 1.0 / 0.0` | 等比缩放范围与步长；`scale_step == 0` 关闭缩放搜索 |
 | `row_scale_*` / `col_scale_*` | `double` | `1.0 / 1.0 / 0.0` | 各向异性（行/列独立）缩放范围与步长；`step == 0` 关闭 |
 
-### 4.4 环境变量（运行期调优与诊断）
+### 5.4 环境变量（运行期调优与诊断）
 
 | 变量名 | 默认值 | 说明 |
 | :--- | :--- | :--- |
@@ -199,17 +234,17 @@ const char* sm_version(void);
 
 ---
 
-## 5. 完整实测基准
+## 6. 完整实测基准
 
 测试平台：Windows x64 · Intel Core i5-13500HX · MinGW-w64 `g++ -O2 -mavx2 -mfma -std=c++17`。
 
-### 5.1 同图同参对标 MVTec HALCON 24.11（交错采样）
+### 6.1 同图同参对标 MVTec HALCON 24.11（交错采样）
 
 | 测试对 | `shapematch` | HALCON 24.11 | 耗时比 (ours / HALCON) | 结论 |
 | :--- | ---: | ---: | ---: | :--- |
 | `green-dot / green-dots` (`min_score=0.5`, n=7) | **3.55 ms** (3.31–3.75) | **4.05 ms** (3.88–4.30) | **0.88×** | **快于 HALCON 12%** |
 
-### 5.2 工业实拍多工位与复杂工况
+### 6.2 工业实拍多工位与复杂工况
 
 | 基准集 | 样本数 | 命中 / 拒识 | 位置 / 角度误差 | 耗时分布 |
 | :--- | ---: | :--- | :--- | :--- |
@@ -217,7 +252,7 @@ const char* sm_version(void);
 | **CKV LED 55-case 专项**<br>（跨帧极性翻转 + 36 组压力负样本） | 55 帧 | **19/19 TP**（8/8 实拍 + 11/11 构造）<br>**36/36 TN（0 FP）** | 构造图 0.2–1.2 px / ≤ 0.8° | 全集均耗 **6.4 ms**<br>首帧 **4.1 ms** · 构造图 **1.1–1.6 ms**<br>跨帧极性翻转 **12.2–16.0 ms** |
 | **HALCON 19 工程实拍集** | 47 帧 | `known-transform`: **12/12 TP**<br>`blank-negative`: **3/3 TN**<br>`physical-cross-frame`: **22/32 有候选** | 平均 **0.29 px**（max 0.65 px）<br>平均 **0.024°**（max 0.054°） | 中位 **7.3 ms** · P90 **19.8 ms**<br>最慢 **43.6 ms**（**0 帧超 50 ms**） |
 
-### 5.3 10MP / 20MP / 50MP 满背景杂乱工业大图（150 正样本 + 15 负样本）
+### 6.3 10MP / 20MP / 50MP 满背景杂乱工业大图（150 正样本 + 15 负样本）
 
 5 种真实工业模板（`screws` / `bga` / `pchip` / `cplate` / `pcb`）嵌入实拍纹理满背景全画幅，每场景 10 帧（360° 旋转平移 + 暗光 + 离焦模糊）+ 1 帧满背景 0 命中负样本：
 
@@ -230,9 +265,9 @@ const char* sm_version(void);
 
 ---
 
-## 6. 构建与快速接入
+## 7. 构建与快速接入
 
-### 6.1 编译（Windows MinGW-w64）
+### 7.1 编译（Windows MinGW-w64）
 
 ```powershell
 # 同时构建 dist/shapematch.dll、dist/libshapematch.a 与 tools/sm_probe.exe
@@ -244,7 +279,7 @@ powershell -ExecutionPolicy Bypass -File tools/build.ps1 -Target dll
 
 > 编译器要求支持 AVX2 + FMA 与 C++17（默认编译参数：`-O2 -mavx2 -mfma -std=c++17 -funroll-loops -DNDEBUG -fno-math-errno -static`）。
 
-### 6.2 C / C++ 最小调用示例
+### 7.2 C / C++ 最小调用示例
 
 ```cpp
 #include "include/shapematch.h"
@@ -284,6 +319,6 @@ void run_example(const uint8_t* tpl_img, int tw, int th,
 }
 ```
 
-### 6.3 C# P/Invoke 绑定要点
+### 7.3 C# P/Invoke 绑定要点
 
 使用 `[DllImport("shapematch.dll", CallingConvention = CallingConvention.Cdecl)]` 声明 `include/shapematch.h` 中的 10 个导出函数，结构体使用 `[StructLayout(LayoutKind.Sequential)]` 按 C 字段顺序对齐（注意 `SmCreateParams`、`SmFindParams`、`SmMatch` 均为纯标量 `int` / `double`，无托管对象封送开销）。
