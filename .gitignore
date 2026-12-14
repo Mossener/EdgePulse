@@ -1,0 +1,6 @@
+﻿build/
+tools/sm_probe.exe
+*.obj
+*.o
+*.pdb
+*.ilk

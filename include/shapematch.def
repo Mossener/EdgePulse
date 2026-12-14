@@ -1,0 +1,15 @@
+; Export surface of shapematch.dll. Passed to the linker explicitly because MinGW's
+; automatic export only picked up five of the nine C entry points, which silently
+; dropped sm_find_model from an earlier build.
+LIBRARY shapematch.dll
+EXPORTS
+    sm_default_create_params
+    sm_default_find_params
+    sm_create_model
+    sm_create_model_from_contour
+    sm_find_model
+    sm_free_model
+    sm_get_model_info
+    sm_get_model_contours
+    sm_auto_angle_step
+    sm_version
