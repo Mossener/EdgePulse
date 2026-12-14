@@ -28,64 +28,38 @@
 
 ## 1. 系统架构与核心流水线
 
-### 1.1 离线建模与在线匹配总览
-
 ```mermaid
-flowchart TB
+flowchart LR
     classDef input fill:#eef6ff,stroke:#3b82f6,stroke-width:1.5px,color:#1e3a8a
     classDef offline fill:#f0fdf4,stroke:#16a34a,stroke-width:1.5px,color:#14532d
     classDef online fill:#fff7ed,stroke:#ea580c,stroke-width:1.5px,color:#7c2d12
     classDef fast fill:#fef3c7,stroke:#d97706,stroke-width:2px,color:#78350f
-    classDef rescue fill:#fdf2f8,stroke:#db2777,stroke-width:1.5px,color:#831843
     classDef output fill:#f3f4f6,stroke:#374151,stroke-width:1.5px,color:#111827
 
-    subgraph OFFLINE["离线模板构建 · Offline Model Creation"]
-        direction TB
-        IMG["图像模板输入<br/>sm_create_model"]:::input --> PYR1["图像金字塔 + 融合平滑 Sobel 梯度"]:::offline
-        PYR1 --> EDGE["NMS 细化 + Otsu 滞后阈值 + 亚像素边缘"]:::offline
-        EDGE --> STG["Steger 双向轮廓链接<br/>TLS 滑动窗口重定位 + min_size 碎点剔除"]:::offline
-        XLD["轮廓点集输入<br/>sm_create_model_from_contour"]:::input --> STG
-        STG --> MDL["多层级 SoA 模型金字塔<br/>sx/sy/snx/sny · fast_level0 · export_contours"]:::offline
-        MDL -.-> EXP["sm_get_model_contours<br/>有序连续折线导出（供上位机渲染）"]:::output
+    subgraph OFFLINE["离线建模 · Offline Model Creation"]
+        direction LR
+        TPL["图像 / 轮廓输入<br/>sm_create_model(_from_contour)"]:::input
+        STG["Sobel + Otsu + Steger 链接<br/>TLS 重定位 & 碎点剔除"]:::offline
+        MDL["多层 SoA 模型金字塔<br/>+ 有序轮廓导出"]:::offline
+        TPL --> STG --> MDL
     end
 
-    subgraph ONLINE["在线定位引擎 · Online Coarse-to-Fine Search (sm_find_model)"]
-        direction TB
-        IN["输入 8-bit 灰度图"]:::input --> POOL["PooledSceneGuard 对象池<br/>复用金字塔与瓦片内存"]:::online
-        POOL --> LAZY["延迟场景金字塔<br/>粗层整图量化 · L0/L1 64x64 懒加载梯度瓦片"]:::online
-        LAZY --> SAT["粗层活跃梯度积分图 (SAT)<br/>O(1) 跳过空白与低梯度区域"]:::fast
-        SAT --> COARSE["16 列 int8 AVX2 粗搜引擎<br/>奇偶列拆分 · _mm256_maddubs_epi16 · 4 角度交错<br/>跨帧 thread_local PreRotI8 缓存 · 贪心早停"]:::fast
-        COARSE --> POL["粗层二次局部精修 (Second Pass) + 候选 NMS"]:::online
-        POL --> REFINE["金字塔逐层细化 (Top-1 -> Level 0)<br/>2D 细粒度线程池并行 + fast_level0 采样"]:::online
-        REFINE --> GN["亚像素精修<br/>直通 Strided Gauss-Newton (3x3 / 4x4)<br/>小尺寸跨极性模型按需回退局部 NN-DT 补丁"]:::fast
-        GN --> GATE{"0 命中且为单尺度<br/>USE_POLARITY 轮廓 (<8MP)?"}:::rescue
-        GATE -- "否" --> OUT["输出 SmMatch<br/>(row, column, angle, score, scale)"]:::output
-        GATE -- "是" --> LP["IGNORE_LOCAL_POLARITY 跨极性兜底<br/>底噪抑制 (mag >= 3.5) + 连通性结构守卫 + GN-first 救援"]:::rescue
-        LP --> OUT
+    subgraph ONLINE["在线定位 · Online Search (sm_find_model)"]
+        direction LR
+        IN["输入灰度图<br/>场景对象池复用"]:::input
+        PYR["延迟金字塔 + SAT 剪枝<br/>L0/L1 64x64 懒瓦片"]:::online
+        CS["16 列 int8 AVX2 粗搜<br/>PreRotI8 缓存 + 早停"]:::fast
+        REF["逐层并行细化 + NMS<br/>跳过 93.75% 无关像素"]:::online
+        GN["Strided Gauss-Newton<br/>亚像素精修 (±0.29 px)"]:::fast
+        OUT["SmMatch 位姿输出<br/>(0 命中自动跨极性兜底)"]:::output
+        IN --> PYR --> CS --> REF --> GN --> OUT
     end
 
-    MDL --> COARSE
-    MDL --> REFINE
-    MDL --> GN
+    MDL -.-> CS
+    MDL -.-> REF
 ```
 
-### 1.2 10MP–50MP 大图毫秒级加速数据流
-
-```mermaid
-flowchart LR
-    classDef stage fill:#f8fafc,stroke:#475569,stroke-width:1.5px,color:#0f172a
-    classDef simd fill:#fef3c7,stroke:#d97706,stroke-width:2px,color:#78350f
-    classDef cache fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e40af
-
-    A["50MP 输入帧<br/>8192 x 6144 (50M px)"]:::stage
-    B["延迟金字塔构建<br/>仅计算粗层 Sobel<br/>L0/L1 按需 64x64 瓦片"]:::cache
-    C["SAT 积分图剪枝<br/>剔除无有效梯度区块"]:::stage
-    D["int8 AVX2 16 列并行粗搜<br/>带宽压缩至 FP32 的 1/8<br/>互质步长打散 + 贪心早停"]:::simd
-    E["Top-K 候选逐层细化<br/>仅触达 ROI 内梯度瓦片<br/>跳过 93.75% 无关像素"]:::cache
-    F["Strided Gauss-Newton<br/>0.5–1.2 ms 亚像素收敛<br/>(±0.29 px / ±0.024°)"]:::simd
-
-    A --> B --> C --> D --> E --> F
-```
+> **兜底机制说明**：当单尺度 `USE_POLARITY` 轮廓模型在 `<8MP` 场景出现 0 命中（如 LED 跨帧反光/极性翻转）时，引擎自动触发 `IGNORE_LOCAL_POLARITY` 兜底路径（`mag >= 3.5` 底噪过滤 + 连通分量结构守卫 + GN-first 救援），兼顾零漏检与零误报。
 
 ---
 
