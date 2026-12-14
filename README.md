@@ -1,8 +1,8 @@
-# shapematch
+# EdgePulse
 
-> 高性能工业形状 / 轮廓匹配算子核心 — **C++17 · AVX2/FMA · Windows x64 C ABI · 零外部依赖 · HALCON 24.11 语义兼容**
+> 高性能工业边缘 / 轮廓匹配引擎 — **C++17 · AVX2/FMA · Windows x64 C ABI · 零外部依赖 · HALCON 24.11 语义兼容**
 
-`shapematch` 是一个面向工业机器视觉定位场景的独立形状/轮廓匹配引擎，以静态链接的 C ABI 动态库（`shapematch.dll`）交付，可直接由 **C++ / C# (P/Invoke) / Python (ctypes)** 调用。接口参数与打分语义对齐 MVTec HALCON 24.11 的 `create_shape_model`、`create_shape_model_xld`、`find_shape_model`（含等比缩放与各向异性缩放变体）。
+**EdgePulse** 是一个面向工业机器视觉定位场景的独立形状/轮廓匹配引擎，以静态链接的 C ABI 动态库（为兼容现有上位机接入，导出产物沿用 `shapematch.dll` 与 `sm_*` C ABI）交付，可直接由 **C++ / C# (P/Invoke) / Python (ctypes)** 调用。接口参数与打分语义对齐 MVTec HALCON 24.11 的 `create_shape_model`、`create_shape_model_xld`、`find_shape_model`（含等比缩放与各向异性缩放变体）。
 
 | 核心指标 | 实测表现（i5-13500HX · Windows x64） |
 | :--- | :--- |
@@ -91,11 +91,11 @@ flowchart TB
 
 ## 2. 与 MVTec HALCON 算子全面对比
 
-`shapematch` 在设计上直接对标 MVTec HALCON 24.11 的形状匹配算子族，力求在**接口语义可平滑替换**的前提下，通过现代 AVX2 SIMD、延迟瓦片与直通 Gauss-Newton 实现更低的延迟与零商业授权成本。
+**EdgePulse** 在设计上直接对标 MVTec HALCON 24.11 的形状匹配算子族，力求在**接口语义可平滑替换**的前提下，通过现代 AVX2 SIMD、延迟瓦片与直通 Gauss-Newton 实现更低的延迟与零商业授权成本。
 
 ### 2.1 算子接口与功能映射
 
-| 能力维度 | `shapematch` (C ABI) | MVTec HALCON 24.11 | 兼容性与差异说明 |
+| 能力维度 | **EdgePulse** (C ABI) | MVTec HALCON 24.11 | 兼容性与差异说明 |
 | :--- | :--- | :--- | :--- |
 | **图像模板创建** | `sm_create_model` | `create_shape_model` | 语义一致；支持自动层数、Otsu 自动对比度、Steger 轮廓清理 |
 | **轮廓 / XLD 建模** | `sm_create_model_from_contour` | `create_shape_model_xld` | `contour_reference=1` 对齐 HALCON 包围盒中心参考点（验证偏差 **0.0013 px**） |
@@ -110,14 +110,14 @@ flowchart TB
 
 ### 2.2 核心参数与工程特性对比
 
-| 对比项 | `shapematch` | MVTec HALCON 24.11 |
+| 对比项 | **EdgePulse** | MVTec HALCON 24.11 |
 | :--- | :--- | :--- |
 | **部署形态与体积** | 单文件静态链接 `shapematch.dll`（**~1.27 MB**），零外部依赖 | 商业运行时（`halcon.dll` 等整套依赖，百 MB 级 + 加密狗/License） |
 | **授权与可控性** | 全源码自主可控，支持针对特定工位/大图定制底层算子 | 闭源商业授权，按节点收费 |
 | **对比度阈值换算** | `contrast` 为内部 Sobel 幅值门限，与 HALCON `sobel_amp` 换算比约 **×0.62**（传 `0` 均走自适应） | `Contrast` 对应 HALCON 内部幅度标度 |
 | **10MP–50MP 大图策略** | Level 0 / Level 1 采用 **64×64 懒加载梯度瓦片 + SAT 剪枝**，跳过 93.75% 无关像素，50MP 中位 **14.7 ms** | 全图金字塔或需上层手动裁剪 ROI / 降采样配合 |
 | **跨帧极性翻转（低对比度）** | 内置 `mag >= 3.5` 底噪过滤 + 连通性结构守卫，CKV LED 55 帧 **0 FP**、跨帧 **12.2–16.0 ms** | 需调优 `ignore_local_polarity` 与 `MinContrast` 防止杂乱背景误检 |
-| **同图同参实测速度** | `green-dot`（n=7 交错）：**3.55 ms**（3.31–3.75 ms） | `green-dot`（n=7 交错）：**4.05 ms**（3.88–4.30 ms），**`shapematch` 快 12%** |
+| **同图同参实测速度** | `green-dot`（n=7 交错）：**3.55 ms**（3.31–3.75 ms） | `green-dot`（n=7 交错）：**4.05 ms**（3.88–4.30 ms），**EdgePulse 快 12%** |
 | **实测定位精度** | HALCON 19 工程集 `known-transform`：**0.29 px / 0.024°**（max 0.65 px / 0.054°）；XLD 参考点对齐偏差 **0.0013 px** | 亚像素级工业标杆（两者在常规场景处于同一精度量级） |
 | **硬件要求** | Windows x64，CPU 需支持 **AVX2 + FMA** | 支持 x86/x64/ARM 及可选 GPU/OpenCL 加速 |
 
@@ -141,7 +141,7 @@ flowchart TB
 当前仓库仅包含纯算子源码、头文件、构建脚本、最小探针与预编译产物（共 28 个文件）：
 
 ```text
-shapematch/
+EdgePulse/
 ├── README.md                     # 架构说明、接口文档与实测基准
 ├── include/
 │   ├── shapematch.h              # 稳定 C ABI 头文件（结构体与 10 个导出函数）
@@ -240,7 +240,7 @@ const char* sm_version(void);
 
 ### 6.1 同图同参对标 MVTec HALCON 24.11（交错采样）
 
-| 测试对 | `shapematch` | HALCON 24.11 | 耗时比 (ours / HALCON) | 结论 |
+| 测试对 | **EdgePulse** | HALCON 24.11 | 耗时比 (ours / HALCON) | 结论 |
 | :--- | ---: | ---: | ---: | :--- |
 | `green-dot / green-dots` (`min_score=0.5`, n=7) | **3.55 ms** (3.31–3.75) | **4.05 ms** (3.88–4.30) | **0.88×** | **快于 HALCON 12%** |
 
