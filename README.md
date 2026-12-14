@@ -29,7 +29,7 @@
 ## 1. 系统架构与核心流水线
 
 ```mermaid
-flowchart LR
+flowchart TB
     classDef input fill:#eef6ff,stroke:#3b82f6,stroke-width:1.5px,color:#1e3a8a
     classDef offline fill:#f0fdf4,stroke:#16a34a,stroke-width:1.5px,color:#14532d
     classDef online fill:#fff7ed,stroke:#ea580c,stroke-width:1.5px,color:#7c2d12
@@ -40,23 +40,30 @@ flowchart LR
         direction LR
         TPL["图像 / 轮廓输入<br/>sm_create_model(_from_contour)"]:::input
         STG["Sobel + Otsu + Steger 链接<br/>TLS 重定位 & 碎点剔除"]:::offline
-        MDL["多层 SoA 模型金字塔<br/>+ 有序轮廓导出"]:::offline
+        MDL["多层 SoA 模型金字塔<br/>+ sm_get_model_contours 导出"]:::offline
         TPL --> STG --> MDL
     end
 
     subgraph ONLINE["在线定位 · Online Search (sm_find_model)"]
-        direction LR
-        IN["输入灰度图<br/>场景对象池复用"]:::input
-        PYR["延迟金字塔 + SAT 剪枝<br/>L0/L1 64x64 懒瓦片"]:::online
-        CS["16 列 int8 AVX2 粗搜<br/>PreRotI8 缓存 + 早停"]:::fast
-        REF["逐层并行细化 + NMS<br/>跳过 93.75% 无关像素"]:::online
-        GN["Strided Gauss-Newton<br/>亚像素精修 (±0.29 px)"]:::fast
-        OUT["SmMatch 位姿输出<br/>(0 命中自动跨极性兜底)"]:::output
-        IN --> PYR --> CS --> REF --> GN --> OUT
+        direction TB
+        subgraph S1["① 场景预处理与粗搜"]
+            direction LR
+            IN["输入灰度图<br/>场景对象池复用"]:::input
+            PYR["延迟金字塔 + SAT<br/>L0/L1 64x64 懒瓦片"]:::online
+            CS["16 列 int8 AVX2 粗搜<br/>PreRotI8 缓存 + 早停"]:::fast
+            IN --> PYR --> CS
+        end
+        subgraph S2["② 逐层细化与位姿输出"]
+            direction LR
+            REF["逐层并行细化 + NMS<br/>跳过 93.75% 无关像素"]:::online
+            GN["Strided Gauss-Newton<br/>亚像素精修 (±0.29 px)"]:::fast
+            OUT["SmMatch 位姿输出<br/>(0 命中自动跨极性兜底)"]:::output
+            REF --> GN --> OUT
+        end
+        S1 --> S2
     end
 
-    MDL -.-> CS
-    MDL -.-> REF
+    OFFLINE --> ONLINE
 ```
 
 > **兜底机制说明**：当单尺度 `USE_POLARITY` 轮廓模型在 `<8MP` 场景出现 0 命中（如 LED 跨帧反光/极性翻转）时，引擎自动触发 `IGNORE_LOCAL_POLARITY` 兜底路径（`mag >= 3.5` 底噪过滤 + 连通分量结构守卫 + GN-first 救援），兼顾零漏检与零误报。
