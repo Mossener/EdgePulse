@@ -163,7 +163,9 @@ std::vector<ModelPoint> thin_points(std::vector<ModelPoint> points,
   const int cell = std::max(1, static_cast<int>(std::floor(spacing)));
   const int grid_w = (width + cell - 1) / cell;
   const int grid_h = (height + cell - 1) / cell;
-  std::vector<std::vector<int>> buckets(static_cast<size_t>(grid_w) * grid_h);
+  std::vector<int> head(static_cast<size_t>(grid_w) * grid_h, -1);
+  std::vector<int> next;
+  next.reserve(points.size() / 2 + 4);
   std::vector<ModelPoint> kept;
   kept.reserve(points.size() / 2 + 4);
   const double spacing_squared = spacing * spacing;
@@ -175,7 +177,8 @@ std::vector<ModelPoint> thin_points(std::vector<ModelPoint> points,
       for (int dx = -1; dx <= 1 && !too_close; ++dx) {
         const int gx = cx + dx, gy = cy + dy;
         if (gx < 0 || gy < 0 || gx >= grid_w || gy >= grid_h) continue;
-        for (const int other : buckets[static_cast<size_t>(gy) * grid_w + gx]) {
+        for (int other = head[static_cast<size_t>(gy) * grid_w + gx];
+             other >= 0; other = next[static_cast<size_t>(other)]) {
           const ModelPoint& accepted = kept[static_cast<size_t>(other)];
           const double dr = accepted.y - candidate.y;
           const double dc = accepted.x - candidate.x;
@@ -187,8 +190,10 @@ std::vector<ModelPoint> thin_points(std::vector<ModelPoint> points,
       }
     }
     if (too_close) continue;
-    buckets[static_cast<size_t>(cy) * grid_w + cx].push_back(
-        static_cast<int>(kept.size()));
+    const int idx = static_cast<int>(kept.size());
+    const size_t bucket = static_cast<size_t>(cy) * grid_w + cx;
+    next.push_back(head[bucket]);
+    head[bucket] = idx;
     kept.push_back(candidate);
   }
   return kept;

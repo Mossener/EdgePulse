@@ -16,22 +16,26 @@ struct Grid {
   double cell = 2.0;
   int width = 0;
   int height = 0;
-  std::vector<std::vector<int>> buckets;
+  int width_cells = 0;
+  int height_cells = 0;
+  std::vector<int> head;
+  std::vector<int> next;
 
-  Grid(int w, int h) : width(w), height(h) {
+  Grid(int w, int h, size_t n_pts) : width(w), height(h) {
     const int cols = static_cast<int>(w / cell) + 2;
     const int rows = static_cast<int>(h / cell) + 2;
     width_cells = cols;
     height_cells = rows;
-    buckets.assign(static_cast<size_t>(cols) * rows, {});
+    head.assign(static_cast<size_t>(cols) * rows, -1);
+    next.assign(n_pts, -1);
   }
-  int width_cells = 0;
-  int height_cells = 0;
 
   void add(int index, float row, float col) {
     const int cx = clamp_cell(static_cast<int>(col / cell), width_cells);
     const int cy = clamp_cell(static_cast<int>(row / cell), height_cells);
-    buckets[static_cast<size_t>(cy) * width_cells + cx].push_back(index);
+    const size_t bucket = static_cast<size_t>(cy) * width_cells + cx;
+    next[static_cast<size_t>(index)] = head[bucket];
+    head[bucket] = index;
   }
 
   static int clamp_cell(int value, int limit) {
@@ -83,7 +87,7 @@ std::vector<Contour> link_and_refine_contours(const std::vector<EdgePoint>& poin
   if (points.empty()) return contours;
 
   const size_t count = points.size();
-  Grid grid(width, height);
+  Grid grid(width, height, count);
   for (size_t i = 0; i < count; ++i)
     grid.add(static_cast<int>(i), points[i].row, points[i].col);
 
@@ -118,8 +122,10 @@ std::vector<Contour> link_and_refine_contours(const std::vector<EdgePoint>& poin
           if (gx < 0 || gy < 0 || gx >= grid.width_cells ||
               gy >= grid.height_cells)
             continue;
-          for (const int candidate :
-               grid.buckets[static_cast<size_t>(gy) * grid.width_cells + gx]) {
+          for (int candidate =
+                   grid.head[static_cast<size_t>(gy) * grid.width_cells + gx];
+               candidate >= 0;
+               candidate = grid.next[static_cast<size_t>(candidate)]) {
             if (visited[static_cast<size_t>(candidate)]) continue;
             const EdgePoint& other = points[static_cast<size_t>(candidate)];
             const double dr = other.row - edge.row;
