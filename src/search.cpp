@@ -7375,6 +7375,12 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
                                : 2.0 * std::max(options.row_scale_step,
                                                 options.col_scale_step)))
           continue;
+        // For near-symmetric parts (e.g. 90°/180° rotational symmetry), do not let a
+        // slightly-higher pre-refinement angle suppress a distinct orientation at the
+        // same position; both survive into sub-pixel refinement and final OBB NMS
+        // picks the true higher-scoring orientation.
+        if (std::fabs(std::remainder(other.angle - candidate.angle, 2.0 * kPi)) > 0.35)
+          continue;
         if (obb_overlaps(other.row, other.column, other.angle,
                          other.row_scale, other.col_scale,
                          candidate.row, candidate.column, candidate.angle,
@@ -7414,8 +7420,10 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
     const size_t accepted_limit = (uniform_scale || aniso)
         ? static_cast<size_t>(std::max(options.num_matches > 0
                                           ? options.num_matches * 4 : 16, 8))
-        : (options.num_matches > 0 ? static_cast<size_t>(options.num_matches)
-                                   : std::numeric_limits<size_t>::max());
+        : (options.num_matches > 0
+               ? static_cast<size_t>(std::max(options.num_matches * 2,
+                                              options.num_matches + 2))
+               : std::numeric_limits<size_t>::max());
     if (accepted.size() >= accepted_limit)
       break;
   }
@@ -7588,7 +7596,7 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
     }
     if (unique.size() != results.size()) results.swap(unique);
   }
-  if (uniform_scale || aniso) {
+  if (!results.empty()) {
     std::sort(results.begin(), results.end(),
               [](const FoundPose& a, const FoundPose& b) {
                 return a.score > b.score;
@@ -7596,7 +7604,8 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
     if (options.num_matches > 0 &&
         results.size() > static_cast<size_t>(options.num_matches))
       results.resize(static_cast<size_t>(options.num_matches));
-    if (had_accepted != nullptr) *had_accepted = !results.empty();
+    if (had_accepted != nullptr && (uniform_scale || aniso))
+      *had_accepted = !results.empty();
   }
 
   clock.report();
