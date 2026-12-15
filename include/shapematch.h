@@ -143,6 +143,17 @@ SM_EXPORT int32_t sm_create_model(const uint8_t* pixels, int32_t width,
                                   int32_t roi_col2, const SmCreateParams* params,
                                   void** out_model);
 
+/// Builds a model from a single-channel 8-bit image with an optional arbitrary
+/// ROI mask (`mask`: non-zero pixels are included, zero pixels are excluded;
+/// `mask_stride` <= 0 defaults to `width`). The mask is intersected with the
+/// inclusive ROI rectangle (`-1,-1,-1,-1` for full image). Passing `mask == NULL`
+/// behaves identically to `sm_create_model`.
+SM_EXPORT int32_t sm_create_model_with_mask(
+    const uint8_t* pixels, int32_t width, int32_t height, int32_t stride,
+    const uint8_t* mask, int32_t mask_stride, int32_t roi_row1, int32_t roi_col1,
+    int32_t roi_row2, int32_t roi_col2, const SmCreateParams* params,
+    void** out_model);
+
 /// Searches the model in a single-channel 8-bit image.
 /// out_matches may be null when out_count alone is wanted.
 SM_EXPORT /// One contour point of a model supplied by the caller (xld-style input).

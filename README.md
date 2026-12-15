@@ -165,7 +165,7 @@ flowchart TB
 
 | 能力维度 | **EdgePulse** (C ABI) | MVTec HALCON 24.11 | 兼容性与差异说明 |
 | :--- | :--- | :--- | :--- |
-| **图像模板创建** | `sm_create_model` | `create_shape_model` | 语义一致；支持自动层数、Otsu 自动对比度、Steger 轮廓清理 |
+| **图像模板创建** | `sm_create_model` / `sm_create_model_with_mask` | `create_shape_model` | 语义一致；支持任意形状掩膜 ROI、自动层数、Otsu 自动对比度、Steger 轮廓清理 |
 | **轮廓 / XLD 建模** | `sm_create_model_from_contour` | `create_shape_model_xld` | `contour_reference=1` 对齐 HALCON 包围盒中心参考点（验证偏差 **0.0013 px**） |
 | **单尺度匹配** | `sm_find_model` (`scale_step=0`) | `find_shape_model` | 支持 `angle_start/extent`、`min_score`、`max_overlap`、`greediness` |
 | **等比多尺度匹配** | `sm_find_model` (`scale_step>0`) | `find_scaled_shape_model` | 单一入口统一处理，无需切换模型句柄或单独创建 scaled 模型 |
@@ -222,7 +222,7 @@ flowchart TB
 
 ## C ABI 接口与参数手册
 
-### 导出函数（10 个）
+### 导出函数（11 个）
 
 ```c
 void        sm_default_create_params(SmCreateParams* params);
@@ -231,6 +231,11 @@ void        sm_default_find_params(SmFindParams* params);
 int32_t     sm_create_model(const uint8_t* pixels, int32_t width, int32_t height, int32_t stride,
                             int32_t roi_row1, int32_t roi_col1, int32_t roi_row2, int32_t roi_col2,
                             const SmCreateParams* params, void** out_model);
+
+int32_t     sm_create_model_with_mask(const uint8_t* pixels, int32_t width, int32_t height, int32_t stride,
+                                      const uint8_t* mask, int32_t mask_stride,
+                                      int32_t roi_row1, int32_t roi_col1, int32_t roi_row2, int32_t roi_col2,
+                                      const SmCreateParams* params, void** out_model);
 
 int32_t     sm_create_model_from_contour(const SmContourPoint* points, int32_t count,
                                          int32_t num_levels, const SmCreateParams* params,

@@ -143,22 +143,37 @@ void sm_default_find_params(SmFindParams* params) {
   params->col_scale_step = 0.0;
 }
 
-int32_t sm_create_model(const uint8_t* pixels, int32_t width, int32_t height,
-                        int32_t stride, int32_t roi_row1, int32_t roi_col1,
-                        int32_t roi_row2, int32_t roi_col2,
-                        const SmCreateParams* params, void** out_model) {
+int32_t sm_create_model_with_mask(const uint8_t* pixels, int32_t width,
+                                  int32_t height, int32_t stride,
+                                  const uint8_t* mask, int32_t mask_stride,
+                                  int32_t roi_row1, int32_t roi_col1,
+                                  int32_t roi_row2, int32_t roi_col2,
+                                  const SmCreateParams* params,
+                                  void** out_model) {
   if (pixels == nullptr || out_model == nullptr || width <= 0 || height <= 0)
     return SM_ERR_ARGUMENT;
   *out_model = nullptr;
   const sm::GrayImage image = to_image(pixels, width, height, stride);
   if (image.width < 8 || image.height < 8) return SM_ERR_IMAGE;
 
+  std::vector<uint8_t> tight_mask;
   sm::ModelBuildOptions options;
   if (params != nullptr) options.params = *params;
   options.roi_row1 = roi_row1;
   options.roi_col1 = roi_col1;
   options.roi_row2 = roi_row2;
   options.roi_col2 = roi_col2;
+  if (mask != nullptr) {
+    const int mstride = mask_stride > 0 ? mask_stride : width;
+    if (mstride < width) return SM_ERR_ARGUMENT;
+    tight_mask.resize(static_cast<size_t>(width) * height);
+    for (int r = 0; r < height; ++r) {
+      std::memcpy(tight_mask.data() + static_cast<size_t>(r) * width,
+                  mask + static_cast<size_t>(r) * mstride,
+                  static_cast<size_t>(width));
+    }
+    options.domain = tight_mask.data();
+  }
 
   auto* handle = new (std::nothrow) ModelHandle();
   if (handle == nullptr) return SM_ERR_NO_MEMORY;
@@ -170,6 +185,15 @@ int32_t sm_create_model(const uint8_t* pixels, int32_t width, int32_t height,
   handle->refresh_info();
   *out_model = handle;
   return SM_OK;
+}
+
+int32_t sm_create_model(const uint8_t* pixels, int32_t width, int32_t height,
+                        int32_t stride, int32_t roi_row1, int32_t roi_col1,
+                        int32_t roi_row2, int32_t roi_col2,
+                        const SmCreateParams* params, void** out_model) {
+  return sm_create_model_with_mask(pixels, width, height, stride, nullptr, 0,
+                                   roi_row1, roi_col1, roi_row2, roi_col2,
+                                   params, out_model);
 }
 
 

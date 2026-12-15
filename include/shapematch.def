@@ -6,6 +6,7 @@ EXPORTS
     sm_default_create_params
     sm_default_find_params
     sm_create_model
+    sm_create_model_with_mask
     sm_create_model_from_contour
     sm_find_model
     sm_free_model
