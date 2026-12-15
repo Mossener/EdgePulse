@@ -1018,10 +1018,13 @@ Candidate refine_field_gn(const ShapeModel& model, const ScenePyramid& scene, co
   }
   const auto t_score = std::chrono::steady_clock::now();
 
-  static const bool with_scale = [] {
+  const bool is_aniso_seed =
+      std::fabs(pose.row_scale - pose.col_scale) > 1e-6;
+  static const bool env_with_scale = [] {
     const char* env = std::getenv("SM_FIELD_SCALE");
     return env != nullptr && std::atoi(env) != 0;
   }();
+  const bool with_scale = env_with_scale && !is_aniso_seed;
 
   struct Obs {
     double a[4];
@@ -1035,7 +1038,8 @@ Candidate refine_field_gn(const ShapeModel& model, const ScenePyramid& scene, co
   constexpr int kN = 4;
   for (int iteration = 0; iteration < iterations; ++iteration) {
     const double cos_a = std::cos(pose.angle), sin_a = std::sin(pose.angle);
-    const double scale = pose.row_scale;
+    const double row_sc = pose.row_scale;
+    const double col_sc = is_aniso_seed ? pose.col_scale : pose.row_scale;
     static const size_t field_stride = [] {
       const char* env = std::getenv("SM_FIELD_STRIDE");
       const int parsed = env == nullptr ? 1 : std::atoi(env);
@@ -1100,8 +1104,8 @@ Candidate refine_field_gn(const ShapeModel& model, const ScenePyramid& scene, co
           }
           const double rad_col = cos_a * ptx + sin_a * pty;
           const double rad_row = -sin_a * ptx + cos_a * pty;
-          const double px = scale * rad_col + pose.column;
-          const double py = scale * rad_row + pose.row;
+          const double px = col_sc * rad_col + pose.column;
+          const double py = row_sc * rad_row + pose.row;
           const double nc = cos_a * pnx + sin_a * pny;
           const double nr = -sin_a * pnx + cos_a * pny;
           if (py < 1.5 || px < 1.5 || py > height - 2.5 || px > width - 2.5) continue;
@@ -1332,8 +1336,12 @@ Candidate refine_field_gn(const ShapeModel& model, const ScenePyramid& scene, co
       if (iteration + 2 < iterations) iteration = iterations - 2;
     }
   }
-  pose.col_scale = pose.row_scale;
-  pose.scale = pose.row_scale;
+  if (!is_aniso_seed) {
+    pose.col_scale = pose.row_scale;
+    pose.scale = pose.row_scale;
+  } else {
+    pose.scale = std::sqrt(std::max(1e-6, pose.row_scale * pose.col_scale));
+  }
   pose.score = candidate_score(model, scene, pose);
   const auto t_end = std::chrono::steady_clock::now();
   if (field_timing) {
@@ -5594,29 +5602,48 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
     // When disabled both tables are {1.0} and the product is the single uniform
     // case, so nothing changes for the existing paths.
     std::vector<double> row_scales{1.0}, col_scales{1.0};
-    if (uniform_scale) {
-      row_scales = scales;
-      col_scales = scales;
-    } else if (aniso) {
-      row_scales.clear();
-      col_scales.clear();
-      if (options.row_scale_step > 0.0 && options.row_scale_max > options.row_scale_min) {
-        const double coarse_step =
-            options.row_scale_step * static_cast<double>(1 << top);
-        for (double s = options.row_scale_min; s <= options.row_scale_max + 1e-9;
-             s += coarse_step)
-          row_scales.push_back(s);
+  const double r_top_aniso =
+      std::max(1.0, model_radius / static_cast<double>(1 << top));
+  if (uniform_scale) {
+    row_scales = scales;
+    col_scales = scales;
+  } else if (aniso) {
+    row_scales.clear();
+    col_scales.clear();
+    const double geom_aniso_step = std::clamp(1.8 / r_top_aniso, 0.04, 0.12);
+    if (options.row_scale_step > 0.0 && options.row_scale_max > options.row_scale_min) {
+      const double coarse_step = std::min(
+          options.row_scale_step * static_cast<double>(1 << top),
+          geom_aniso_step);
+      for (double s = options.row_scale_min; s <= options.row_scale_max + 1e-9;
+           s += coarse_step)
+        row_scales.push_back(s);
+      if (row_scales.empty() || options.row_scale_max - row_scales.back() > 1e-6)
+        row_scales.push_back(options.row_scale_max);
+      if (options.row_scale_min < 1.0 - 1e-6 && options.row_scale_max > 1.0 + 1e-6 &&
+          std::none_of(row_scales.begin(), row_scales.end(),
+                       [](double s) { return std::fabs(s - 1.0) < 1e-4; })) {
+        row_scales.insert(std::lower_bound(row_scales.begin(), row_scales.end(), 1.0), 1.0);
       }
-      if (options.col_scale_step > 0.0 && options.col_scale_max > options.col_scale_min) {
-        const double coarse_step =
-            options.col_scale_step * static_cast<double>(1 << top);
-        for (double s = options.col_scale_min; s <= options.col_scale_max + 1e-9;
-             s += coarse_step)
-          col_scales.push_back(s);
-      }
-      if (row_scales.empty()) row_scales.push_back(1.0);
-      if (col_scales.empty()) col_scales.push_back(1.0);
     }
+    if (options.col_scale_step > 0.0 && options.col_scale_max > options.col_scale_min) {
+      const double coarse_step = std::min(
+          options.col_scale_step * static_cast<double>(1 << top),
+          geom_aniso_step);
+      for (double s = options.col_scale_min; s <= options.col_scale_max + 1e-9;
+           s += coarse_step)
+        col_scales.push_back(s);
+      if (col_scales.empty() || options.col_scale_max - col_scales.back() > 1e-6)
+        col_scales.push_back(options.col_scale_max);
+      if (options.col_scale_min < 1.0 - 1e-6 && options.col_scale_max > 1.0 + 1e-6 &&
+          std::none_of(col_scales.begin(), col_scales.end(),
+                       [](double s) { return std::fabs(s - 1.0) < 1e-4; })) {
+        col_scales.insert(std::lower_bound(col_scales.begin(), col_scales.end(), 1.0), 1.0);
+      }
+    }
+    if (row_scales.empty()) row_scales.push_back(1.0);
+    if (col_scales.empty()) col_scales.push_back(1.0);
+  }
     // Sparse sweep: half the positions and half the angles, followed by a
     // full-resolution local pass at this same level around the survivors. The
     // sweep shrinks ~4x and the local pass restores the resolution that matters.
