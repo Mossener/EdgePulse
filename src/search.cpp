@@ -5866,7 +5866,9 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
         pair_field != nullptr && pair_level != nullptr &&
         eff_nearest_from > 0 && sweep_level >= eff_nearest_from &&
         lane_mask_on && default_score_form &&
-        (model.metric == SM_METRIC_USE_POLARITY || ignores_local_polarity(model)) &&
+        (model.metric == SM_METRIC_USE_POLARITY ||
+         model.metric == SM_METRIC_IGNORE_GLOBAL_POLARITY ||
+         ignores_local_polarity(model)) &&
         pair_level->points.size() >= 16 &&
         pair_field->ux.size() == pair_field->gx.size() &&
         pair_field->uy.size() == pair_field->gy.size() &&
@@ -5902,8 +5904,10 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
           ? 0 : std::min(model.levels[0].width, model.levels[0].height);
       const bool large_scene_int8 =
           !model.from_contour && !aniso &&
-          model.metric == SM_METRIC_USE_POLARITY &&
-          (uniform_scale || scene_pixels >= 2000000);
+          (model.metric == SM_METRIC_USE_POLARITY ||
+           model.metric == SM_METRIC_IGNORE_GLOBAL_POLARITY) &&
+          (uniform_scale || scene_pixels >= 500000 ||
+           model.metric == SM_METRIC_IGNORE_GLOBAL_POLARITY);
       const bool small_local_lv1 =
           model.from_contour && ignores_local_polarity(model) &&
           sweep_level == 1 && lv0_min_dim < 140;
@@ -5956,7 +5960,9 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
       }
       const bool use_int8_path =
           ((model.from_contour && !aniso &&
-            (ignores_local_polarity(model) || model.metric == SM_METRIC_USE_POLARITY)) ||
+            (ignores_local_polarity(model) ||
+             model.metric == SM_METRIC_USE_POLARITY ||
+             model.metric == SM_METRIC_IGNORE_GLOBAL_POLARITY)) ||
            large_scene_int8);
       if (use_int8_path && prerot_pts > 480) prerot_pts = 480;
       const size_t scale_count = uniform_scale ? row_scales.size() : 1;
@@ -6093,9 +6099,14 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
     const bool use_int8_block16 =
         use_block8 && !aniso &&
         ((model.from_contour &&
-          (ignores_local_polarity(model) || model.metric == SM_METRIC_USE_POLARITY)) ||
-         (!model.from_contour && model.metric == SM_METRIC_USE_POLARITY &&
-          (uniform_scale || scene_pixels >= 2000000)));
+          (ignores_local_polarity(model) ||
+           model.metric == SM_METRIC_USE_POLARITY ||
+           model.metric == SM_METRIC_IGNORE_GLOBAL_POLARITY)) ||
+         (!model.from_contour &&
+          (model.metric == SM_METRIC_USE_POLARITY ||
+           model.metric == SM_METRIC_IGNORE_GLOBAL_POLARITY) &&
+          (uniform_scale || scene_pixels >= 500000 ||
+           model.metric == SM_METRIC_IGNORE_GLOBAL_POLARITY)));
     int i8_pad_r = 0, i8_pad_c = 0, i8_pad_w = 0;
     static thread_local std::vector<uint8_t, NoInitAllocator<uint8_t>> i8_even_qxy, i8_odd_qxy;
     if (use_int8_block16 && (i8_cache_hit || !prerot.empty())) {
@@ -6202,6 +6213,7 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
         const uint8_t* ev_p = i8_ev_ptr;
         const uint8_t* od_p = i8_od_ptr;
         const bool is_local = ignores_local_polarity(model);
+        const bool is_global_ign = (model.metric == SM_METRIC_IGNORE_GLOBAL_POLARITY);
         // Each point contributes [0..64] (shift right by 4 from S*S=1024).
         const int16_t req_sum_i16 = static_cast<int16_t>(
             std::floor(search_floor * 64.0 * static_cast<double>(prerot_pts)) - 2.0);
@@ -6286,13 +6298,15 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
                 const __m256i uxy = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr));
                 const __m256i rxy = _mm256_set1_epi16(pr.r_pair[p]);
                 const __m256i dot = _mm256_sub_epi16(_mm256_maddubs_epi16(uxy, rxy), _mm256_set1_epi16(pr.bias[p]));
-                if (!is_local) {
-                  acc = _mm256_add_epi16(acc, _mm256_srai_epi16(_mm256_max_epi16(dot, vzero), 4));
-                } else {
+                if (is_local) {
                   const __m256i a64 = _mm256_srai_epi16(_mm256_abs_epi16(dot), 4);
                   const __m256i m = _mm256_cmpgt_epi16(a64, v48);
                   const __m256i lin = _mm256_sub_epi16(_mm256_add_epi16(a64, _mm256_srai_epi16(a64, 1)), v32);
                   acc = _mm256_add_epi16(acc, _mm256_and_si256(m, lin));
+                } else if (is_global_ign) {
+                  acc = _mm256_add_epi16(acc, _mm256_srai_epi16(_mm256_abs_epi16(dot), 4));
+                } else {
+                  acc = _mm256_add_epi16(acc, _mm256_srai_epi16(_mm256_max_epi16(dot, vzero), 4));
                 }
               };
               step_angle(p0, acc0);
@@ -6332,13 +6346,15 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
               const __m256i uxy = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr));
               const __m256i rxy = _mm256_set1_epi16(pr.r_pair[p]);
               const __m256i dot = _mm256_sub_epi16(_mm256_maddubs_epi16(uxy, rxy), _mm256_set1_epi16(pr.bias[p]));
-              if (!is_local) {
-                acc = _mm256_add_epi16(acc, _mm256_srai_epi16(_mm256_max_epi16(dot, vzero), 4));
-              } else {
+              if (is_local) {
                 const __m256i a64 = _mm256_srai_epi16(_mm256_abs_epi16(dot), 4);
                 const __m256i m = _mm256_cmpgt_epi16(a64, v48);
                 const __m256i lin = _mm256_sub_epi16(_mm256_add_epi16(a64, _mm256_srai_epi16(a64, 1)), v32);
                 acc = _mm256_add_epi16(acc, _mm256_and_si256(m, lin));
+              } else if (is_global_ign) {
+                acc = _mm256_add_epi16(acc, _mm256_srai_epi16(_mm256_abs_epi16(dot), 4));
+              } else {
+                acc = _mm256_add_epi16(acc, _mm256_srai_epi16(_mm256_max_epi16(dot, vzero), 4));
               }
               if (((p + 1) & 15) == 0 && p + 1 < prerot_pts) {
                 const int p_done = static_cast<int>(p + 1);
