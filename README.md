@@ -218,6 +218,31 @@ flowchart TB
 | **50MP** | 8192 × 6144 | **49/50** | **0/5** | **14.7 ms** | **16.9 ms** | **17.7 ms** | **13.2 ms** | **0 / 50** |
 | **轮廓模板 10–50MP** | `sm_create_model_from_contour` | — | — | **5.6–15.0 ms** | — | **17.3 ms** | **23.4 ms** | **0** |
 
+### 4. 公开工业视觉数据集横向实测（`v0.1.2`）
+
+以下均在 GitHub 公开可复现的工业模板匹配仓库上直接运行测试（默认自动参数，零手工针对性调参）：
+
+| 公开数据集仓库 | 测试场景与分辨率 | 检出与精度表现 | 实测耗时 |
+| :--- | :--- | :--- | ---: |
+| **[DennisLiu1993/Fastest_Image_Pattern_Matching](https://github.com/DennisLiu1993/Fastest_Image_Pattern_Matching)** | 18 组 AOI 工业实拍（含 5MP 细长工件 `Pair1/2`、360° 旋转 `Pair5` 8 帧、12MP 大模板 `Pair6/7`、13MP 密集阵列 `Pair10`、`M12` 字符） | 全部命中；`Pair5` 0°–315° **8/8 精准无翻转**（score `0.988–1.000`）；`Pair10` 单帧检出 **106 个**目标（score `1.000`）；`Pair3/4/M12` 分别检出 **36 / 42 / 25** 个目标 | 常规 **3.1–22.5 ms**<br>5MP 细长件 **19.7–23.6 ms**<br>13MP 106 目标 **25.2 ms** |
+| **[meiqua/shape_based_matching](https://github.com/meiqua/shape_based_matching)** | `case0` 多尺度圆（`0.1–0.6×`，4 帧）<br>`case1` 工业零件旋转（官方 ROI）<br>`case2` 多目标定位 | `case0` (`IGNORE_GLOBAL`) **4/4 命中**<br>`case1` **1/1 命中**（`340.3°`, score `0.944`）<br>`case2` **3/3 命中**（score `1.000`） | `case0`: **2.2–6.2 ms**<br>`case1`: **7.02 ms**<br>`case2`: **11.40 ms** |
+| **[AGengMingYan/GeoMatchEnhance](https://github.com/AGengMingYan/GeoMatchEnhance)** | **80 帧**多角度（`-180°..+180°`）× 多尺度（`0.7×..1.3×`）网格 + 真实 PCB 焊盘（6 帧）/ 过孔（8 帧）+ HALCON 经典件（`qfn` / `rings`） | 80 帧全角×多尺度 **80/80 命中（角度 80/80、尺度 80/80）**；PCB 焊盘 **6/6**（每帧 11–12 个）；PCB 过孔 **8/8**；`qfn` (5MP) score `0.968`；`rings` **5/5** | 80 帧多尺度中位 **14.62 ms**（max **17.85 ms**）<br>PCB 过孔 **9.5–11.8 ms**<br>PCB 焊盘 **25.8–32.1 ms** |
+| **[IOL0ol1/Edge-Based-Template-Matching](https://github.com/IOL0ol1/Edge-Based-Template-Matching)**<br>**[sarthak-gupta-sg/Geometric-Match-OpenCV](https://github.com/sarthak-gupta-sg/Geometric-Match-OpenCV)** | 5 组经典边缘模板图（`600×460`） | **5/5 命中**（score `0.661–1.000`） | **2.79–4.93 ms** |
+| **[cozheyuanzhangde/Invariant-TemplateMatching](https://github.com/cozheyuanzhangde/Invariant-TemplateMatching)** | 旋转 + 缩放场景（`scale 0.6–1.4×`） | `pair1` 命中（`s=1.01`, score `0.998`） | **8.17 ms** |
+| **[dmccskylove/ShapeMatch](https://github.com/dmccskylove/ShapeMatch)** | 工业混合图正样本 + 0 命中负样本压测 | 正样本 `2/2` & `3/3`（score `1.000`）；负样本 **0 FP** | 正样本 **7.3–7.9 ms**<br>负样本 **24.8–26.9 ms** |
+
+### 5. 7 维度极端鲁棒性压力测试（基于 `meiqua_case1` + 2MP–13MP 跨场景负样本）
+
+| 压测维度 | 测试范围 | 通过率 | 极限工况实测（误差 / 得分 / 耗时） |
+| :--- | :--- | :--- | :--- |
+| **高斯离焦模糊** | `radius = 1.0 → 5.0` | **5 / 5** | `r = 5.0`：**0.18 px / 0.03°**，score `0.602`，**5.59 ms** |
+| **对比度压缩 / 暗光** | `×0.50 → ×0.15` | **4 / 4** | `×0.15`（15% 对比度）：**0.01 px / 0.01°**，score `0.599`，**5.70 ms** |
+| **大面积局部遮挡** | `15% → 55%` 黑块遮挡 | **5 / 5** | **55% 遮挡**：**1.15 px / 0.02°**，score `0.513`，**4.64 ms** |
+| **强高斯雪花噪声** | `σ = 10 → 65` | **5 / 5** | `σ = 65`：**0.08 px / 0.11°**，score `0.819`，**8.94 ms** |
+| **剧烈光照不均** | 左右 `5×` 亮度渐变 | **1 / 1** | **0.01 px / 0.01°**，score `0.931`，**6.82 ms** |
+| **全图极性反转** | 255 像素反色 | **全通过** | `IGNORE_GLOBAL`: `0.90 px / 0.05°` (**11.8 ms**)；`IGNORE_LOCAL`: `0.46 px / 0.16°` (**14.6 ms**) |
+| **跨场景大图硬负样本** | 2MP / 5MP / 12MP / 13MP 工业图 | **5 / 5（0 FP）** | 12MP–13MP 满纹理负样本 **36.7–37.4 ms**，**0 误报** |
+
 ---
 
 ## C ABI 接口与参数手册
