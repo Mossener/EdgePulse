@@ -5466,18 +5466,28 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
   int sweep_level =
       std::max(0, std::min(top_requested + sweep_extra, scene.levels() - 1));
   const size_t scene_pixels = static_cast<size_t>(scene_width) * scene_height;
+  const int lv0_w = model.levels.empty() ? 0 : model.levels[0].width;
+  const int lv0_h = model.levels.empty() ? 0 : model.levels[0].height;
+  const int lv0_min_side = std::min(lv0_w, lv0_h);
+  const int lv0_max_side = std::max(lv0_w, lv0_h);
+  const bool elongated_image_deep_sweep =
+      !model.from_contour && top == 2 && !uniform_scale && !aniso &&
+      scene_pixels >= 2000000 && lv0_min_side >= 80 && lv0_max_side >= 280 &&
+      lv0_max_side >= 2 * lv0_min_side &&
+      std::getenv("SM_SWEEP_DEPTH") == nullptr;
   const bool large_contour_deep_sweep =
       model.from_contour && top == 2 && !aniso &&
       !model.levels.empty() &&
-      std::min(model.levels[0].width, model.levels[0].height) >= 160 &&
+      lv0_min_side >= 160 &&
       std::getenv("SM_SWEEP_DEPTH") == nullptr;
   const bool large_scene_image_deep_sweep =
       !model.from_contour && top == 3 && !uniform_scale && !aniso &&
       scene_pixels >= 8000000 && !model.levels.empty() &&
-      std::min(model.levels[0].width, model.levels[0].height) >= 160 &&
+      lv0_min_side >= 160 &&
       std::getenv("SM_SWEEP_DEPTH") == nullptr;
   const bool auto_deep_sweep =
       large_contour_deep_sweep || large_scene_image_deep_sweep ||
+      elongated_image_deep_sweep ||
       (model.contrast == 0.0 && model.min_contrast == 0.0 && top == 2 &&
        !uniform_scale && !aniso && scene_pixels >= 2000000 &&
        std::getenv("SM_SWEEP_DEPTH") == nullptr);
@@ -5513,10 +5523,11 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
   const double step = static_cast<double>(1 << sweep_level);
     const double angle_step =
         eff_base_angle_step *
-        static_cast<double>(1 << (model.from_contour && auto_deep_sweep &&
-                                          !uniform_scale &&
-                                          (scene_pixels >= 500000 ||
-                                           model.levels[0].points.size() > 8000)
+        static_cast<double>(1 << (((model.from_contour && auto_deep_sweep &&
+                                    !uniform_scale &&
+                                    (scene_pixels >= 500000 ||
+                                     model.levels[0].points.size() > 8000)) ||
+                                   elongated_image_deep_sweep)
                                       ? sweep_level
                                       : top_requested));
     // Precomputed rotation table: the sweep needs no trig per pose, while the
