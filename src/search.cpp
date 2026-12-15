@@ -6874,13 +6874,18 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
       }
       candidates.swap(rescored);
     }
-    if (model.from_contour && candidates.size() > 4096) {
-      std::nth_element(
-          candidates.begin(), candidates.begin() + 3072, candidates.end(),
-          [](const Candidate& lhs, const Candidate& rhs) {
-            return lhs.score > rhs.score;
-          });
-      candidates.resize(3072);
+    if (candidates.size() > 4096) {
+      const size_t keep_top = std::max<size_t>(
+          3072, static_cast<size_t>(level_candidates) * 16);
+      if (candidates.size() > keep_top) {
+        std::nth_element(
+            candidates.begin(), candidates.begin() + static_cast<ptrdiff_t>(keep_top),
+            candidates.end(),
+            [](const Candidate& lhs, const Candidate& rhs) {
+              return lhs.score > rhs.score;
+            });
+        candidates.resize(keep_top);
+      }
     }
     if (coarse_nms > 0.0)
       suppress(candidates, coarse_nms * sparse_step, sparse_angle_step,
@@ -7673,6 +7678,13 @@ std::vector<FoundPose> find_shape_model(const ShapeModel& model,
       FindOptions retry_opts = options;
       if (retry_opts.greediness > 0.55) {
         retry_opts.greediness = std::max(0.45, retry_opts.greediness - 0.30);
+      }
+      // Keep the rescue retry lightweight even when num_matches == 0 so a
+      // genuine 0-hit negative does not flood coarse NMS / level refinement
+      // with 256+ junk candidates.
+      retry_opts.candidates_per_level = std::min(retry_opts.candidates_per_level, 24);
+      if (retry_opts.num_matches == 0) {
+        retry_opts.num_matches = 8;
       }
       results = find_shape_model_impl(model, scene, retry_opts, retry_floor, nullptr);
       retried_with_lower_floor = true;
