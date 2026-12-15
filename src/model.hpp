@@ -36,6 +36,7 @@ struct ModelLevel {
 };
 
 struct ShapeModel {
+  uint64_t id = 0;  ///< unique monotonic id (prevents pointer-reuse ABA in caches)
   std::vector<ModelLevel> levels;
   /// Reduced level-0 view used only by contour-model local search.  `levels[0]`
   /// remains complete so model-info and final acceptance retain the full point set.
@@ -179,6 +180,7 @@ struct ScenePyramid {
   /// drop regions that no scoring pass could have accepted. Measured motivation: at level 4 on a 7071x7071
   /// scene only 46 of 194,481 cells contain an edge, so 99.98% of the sweep's 7.0M poses are over emptiness.
   mutable std::vector<float> grad_energy_sat;
+  mutable std::vector<float> grad_energy_row_prefix;  ///< per-scene scratch for two-pass SAT
   mutable bool grad_energy_ready = false;
 
   struct LevelTileState {

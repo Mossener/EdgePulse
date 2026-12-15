@@ -376,9 +376,14 @@ double auto_angle_step(double max_radius) {
   return 2.0 * std::asin(1.0 / (2.0 * max_radius));
 }
 
+static std::atomic<uint64_t> g_next_model_id{1};
+
 int build_model(const GrayImage& image, const ModelBuildOptions& options,
                 ShapeModel* model) {
   if (image.width <= 0 || image.height <= 0) return SM_ERR_IMAGE;
+  if (model != nullptr) {
+    model->id = g_next_model_id.fetch_add(1, std::memory_order_relaxed);
+  }
 
   int row1 = 0, col1 = 0, row2 = image.height - 1, col2 = image.width - 1;
   if (options.roi_row1 >= 0 && options.roi_col1 >= 0 && options.roi_row2 >= 0 &&
@@ -1146,6 +1151,7 @@ int build_model_from_points(const std::vector<ModelPoint>& points, int num_level
                             double angle_step, double angle_extent,
                             ShapeModel* model, int reference_mode) {
   if (model == nullptr || points.empty()) return SM_ERR_MODEL_TOO_SMALL;
+  model->id = g_next_model_id.fetch_add(1, std::memory_order_relaxed);
   model->levels.clear();
   model->fast_level0 = ModelLevel{};
   // Reference point: the centroid of the supplied contour by default; HALCON's

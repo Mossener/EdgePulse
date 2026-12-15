@@ -1856,14 +1856,10 @@ void ensure_grad_energy_sat(const ScenePyramid& scene) {
     return env != nullptr && std::atoi(env) != 0;
   }();
   if (two_pass) {
-    // A plain static, NOT thread_local: parallel_chunks below runs the body on std::thread workers, and each
-    // new thread gets its own thread_local storage, so a thread_local scratch buffer is empty inside every
-    // worker. The first version had it thread_local and died with an access violation (0xC0000005) writing
-    // row prefixes into a zero-sized buffer.
-    //
-    // Resized rather than constructed with a fill value: `std::vector<float>(n, 0.0f)` zeroes 31 MB that pass 1
-    // immediately overwrites, on freshly mmapped pages, so the first touch costs a fault per page as well.
-    static std::vector<float> row_prefix;
+    // Stored on `scene` (per-call / pooled) rather than a function-local static so
+    // concurrent sm_find_model() calls on different camera threads never race, while
+    // still remaining shared across parallel_chunks workers for this scene.
+    std::vector<float>& row_prefix = scene.grad_energy_row_prefix;
     row_prefix.resize(static_cast<size_t>(width) * height);
     // parallel_chunks concatenates each worker's result, so the body has to return a container; this pass
     // returns none, because it writes into row_prefix rather than producing anything to merge.
@@ -4613,8 +4609,7 @@ Candidate refine_distance_nn(const ShapeModel& model, const ScenePyramid& scene,
       if (nn_field_observation()) {
         // The interpolated per-pixel offset IS the signed distance along the normal, so it is the
         // residual directly (see the declaration in model.hpp for the algebra). No lookup, so no jump.
-        static thread_local bool field_ready = false;
-        if (!field_ready) { ensure_edge_offset_field(scene); field_ready = true; }
+        if (!scene.edge_offset_ready) { ensure_edge_offset_field(scene); }
         const int fw = scene.fields[0].width, fh = scene.fields[0].height;
         double value = 0.0;
         if (px >= 0.0 && py >= 0.0 && px <= fw - 1.0 && py <= fh - 1.0) {
@@ -5765,7 +5760,7 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
       std::vector<int16_t> bias;       // 32 * (rx_q + ry_q)
     };
     struct PreRotI8CacheKey {
-      const ShapeModel* model_ptr = nullptr;
+      uint64_t model_id = 0;
       int sweep_level = -1;
       size_t angles = 0;
       size_t scale_count = 0;
@@ -5850,7 +5845,8 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
       const double sc_last = row_scales.empty() ? 1.0 : row_scales.back();
       i8_cache_hit =
           use_int8_path &&
-          prerot_i8_key.model_ptr == &model &&
+          model.id != 0 &&
+          prerot_i8_key.model_id == model.id &&
           prerot_i8_key.sweep_level == sweep_level &&
           prerot_i8_key.angles == angles &&
           prerot_i8_key.scale_count == scale_count &&
@@ -6056,7 +6052,7 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
             }
           }
         });
-        prerot_i8_key.model_ptr = &model;
+        prerot_i8_key.model_id = model.id;
         prerot_i8_key.sweep_level = sweep_level;
         prerot_i8_key.angles = angles;
         prerot_i8_key.scale_count = uniform_scale ? row_scales.size() : 1;
