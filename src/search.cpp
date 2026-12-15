@@ -5796,7 +5796,7 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
         col_scales.size() == 1 && sweep_level < sweep_model.num_levels() &&
         sweep_level < scene.levels();
     const bool block_scales_eligible =
-        !aniso && (pair_eligible || uniform_scale) &&
+        (pair_eligible || uniform_scale || aniso) &&
         sweep_level < sweep_model.num_levels() && sweep_level < scene.levels();
     const GradientField* pair_field =
         block_scales_eligible ? &scene.fields[static_cast<size_t>(sweep_level)] : nullptr;
@@ -5919,13 +5919,16 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
       uint64_t model_id = 0;
       int sweep_level = -1;
       size_t angles = 0;
-      size_t scale_count = 0;
+      size_t rscale_count = 0;
+      size_t cscale_count = 0;
       int cw = 0;
       size_t prerot_pts = 0;
       double angle_start = 0.0;
       double sparse_angle_step = 0.0;
-      double scale_first = 0.0;
-      double scale_last = 0.0;
+      double rscale_first = 0.0;
+      double rscale_last = 0.0;
+      double cscale_first = 0.0;
+      double cscale_last = 0.0;
       int pad_r = 0;
       int pad_c = 0;
     };
@@ -5938,15 +5941,15 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
       const int lv0_min_dim = model.levels.empty()
           ? 0 : std::min(model.levels[0].width, model.levels[0].height);
       const bool large_scene_int8 =
-          !model.from_contour && !aniso &&
+          !model.from_contour &&
           (model.metric == SM_METRIC_USE_POLARITY ||
            model.metric == SM_METRIC_IGNORE_GLOBAL_POLARITY) &&
-          (uniform_scale || scene_pixels >= 500000 ||
+          (uniform_scale || aniso || scene_pixels >= 500000 ||
            model.metric == SM_METRIC_IGNORE_GLOBAL_POLARITY);
       const bool small_local_lv1 =
           model.from_contour && ignores_local_polarity(model) &&
           sweep_level == 1 && lv0_min_dim < 140;
-      if (uniform_scale && prerot_pts > 112)
+      if ((uniform_scale || aniso) && prerot_pts > 112)
         prerot_pts = 112;
       else if (small_local_lv1 && prerot_pts > 320)
         prerot_pts = 320;
@@ -5994,29 +5997,38 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
         });
       }
       const bool use_int8_path =
-          ((model.from_contour && !aniso &&
+          ((model.from_contour &&
             (ignores_local_polarity(model) ||
              model.metric == SM_METRIC_USE_POLARITY ||
              model.metric == SM_METRIC_IGNORE_GLOBAL_POLARITY)) ||
            large_scene_int8);
       if (use_int8_path && prerot_pts > 480) prerot_pts = 480;
-      const size_t scale_count = uniform_scale ? row_scales.size() : 1;
-      const size_t total_prerot = angles * scale_count;
-      const double sc_first = row_scales.empty() ? 1.0 : row_scales.front();
-      const double sc_last = row_scales.empty() ? 1.0 : row_scales.back();
+      const size_t rscale_count = row_scales.size();
+      const size_t cscale_count = col_scales.size();
+      const size_t scale_pair_count =
+          aniso ? (rscale_count * cscale_count)
+                : (uniform_scale ? rscale_count : 1);
+      const size_t total_prerot = angles * scale_pair_count;
+      const double rsc_first = row_scales.empty() ? 1.0 : row_scales.front();
+      const double rsc_last = row_scales.empty() ? 1.0 : row_scales.back();
+      const double csc_first = col_scales.empty() ? 1.0 : col_scales.front();
+      const double csc_last = col_scales.empty() ? 1.0 : col_scales.back();
       i8_cache_hit =
           use_int8_path &&
           model.id != 0 &&
           prerot_i8_key.model_id == model.id &&
           prerot_i8_key.sweep_level == sweep_level &&
           prerot_i8_key.angles == angles &&
-          prerot_i8_key.scale_count == scale_count &&
+          prerot_i8_key.rscale_count == rscale_count &&
+          prerot_i8_key.cscale_count == cscale_count &&
           prerot_i8_key.cw == cw &&
           prerot_i8_key.prerot_pts == prerot_pts &&
           prerot_i8_key.angle_start == options.angle_start &&
           prerot_i8_key.sparse_angle_step == sparse_angle_step &&
-          prerot_i8_key.scale_first == sc_first &&
-          prerot_i8_key.scale_last == sc_last &&
+          prerot_i8_key.rscale_first == rsc_first &&
+          prerot_i8_key.rscale_last == rsc_last &&
+          prerot_i8_key.cscale_first == csc_first &&
+          prerot_i8_key.cscale_last == csc_last &&
           prerot_i8.size() == total_prerot;
       if (i8_cache_hit) {
         pad_r = prerot_i8_key.pad_r;
@@ -6030,9 +6042,11 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
         for (int pidx_i = p_beg; pidx_i < p_end; ++pidx_i) {
           const size_t pidx = static_cast<size_t>(pidx_i);
           const size_t a = pidx % angles;
-          const size_t scale_index = pidx / angles;
-          const float rsc = static_cast<float>(row_scales[scale_index]);
-          const float csc = static_cast<float>(col_scales[scale_index]);
+          const size_t sp_idx = pidx / angles;
+          const size_t rs_idx = aniso ? (sp_idx / cscale_count) : sp_idx;
+          const size_t cs_idx = aniso ? (sp_idx % cscale_count) : sp_idx;
+          const float rsc = static_cast<float>(row_scales[rs_idx]);
+          const float csc = static_cast<float>(col_scales[cs_idx]);
           PreRotAngle& pa = prerot_data[pidx];
           const float ca = static_cast<float>(sparse_cosines[a]);
           const float sa = static_cast<float>(sparse_sines[a]);
@@ -6132,7 +6146,7 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
     // so 1 single 32B load fetches both ux & uy for 16 consecutive sparse columns (8x less
     // memory bandwidth per column than float32 block8, fitting in L1/L2 cache).
     const bool use_int8_block16 =
-        use_block8 && !aniso &&
+        use_block8 &&
         ((model.from_contour &&
           (ignores_local_polarity(model) ||
            model.metric == SM_METRIC_USE_POLARITY ||
@@ -6140,7 +6154,7 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
          (!model.from_contour &&
           (model.metric == SM_METRIC_USE_POLARITY ||
            model.metric == SM_METRIC_IGNORE_GLOBAL_POLARITY) &&
-          (uniform_scale || scene_pixels >= 500000 ||
+          (uniform_scale || aniso || scene_pixels >= 500000 ||
            model.metric == SM_METRIC_IGNORE_GLOBAL_POLARITY)));
     int i8_pad_r = 0, i8_pad_c = 0, i8_pad_w = 0;
     static thread_local std::vector<uint8_t, NoInitAllocator<uint8_t>> i8_even_qxy, i8_odd_qxy;
@@ -6221,13 +6235,16 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
         prerot_i8_key.model_id = model.id;
         prerot_i8_key.sweep_level = sweep_level;
         prerot_i8_key.angles = angles;
-        prerot_i8_key.scale_count = uniform_scale ? row_scales.size() : 1;
+        prerot_i8_key.rscale_count = row_scales.size();
+        prerot_i8_key.cscale_count = col_scales.size();
         prerot_i8_key.cw = cw;
         prerot_i8_key.prerot_pts = prerot_pts;
         prerot_i8_key.angle_start = options.angle_start;
         prerot_i8_key.sparse_angle_step = sparse_angle_step;
-        prerot_i8_key.scale_first = row_scales.empty() ? 1.0 : row_scales.front();
-        prerot_i8_key.scale_last = row_scales.empty() ? 1.0 : row_scales.back();
+        prerot_i8_key.rscale_first = row_scales.empty() ? 1.0 : row_scales.front();
+        prerot_i8_key.rscale_last = row_scales.empty() ? 1.0 : row_scales.back();
+        prerot_i8_key.cscale_first = col_scales.empty() ? 1.0 : col_scales.front();
+        prerot_i8_key.cscale_last = col_scales.empty() ? 1.0 : col_scales.back();
         prerot_i8_key.pad_r = pad_r;
         prerot_i8_key.pad_c = pad_c;
       }
@@ -6266,8 +6283,11 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
           _mm256_store_si256(reinterpret_cast<__m256i*>(sums), acc);
           const double ang_val =
               options.angle_start + static_cast<double>(a_idx % angles) * sparse_angle_step;
-          const double rsc_d = row_scales[a_idx / angles];
-          const double csc_d = col_scales[a_idx / angles];
+          const size_t sp_idx = a_idx / angles;
+          const size_t csc_n = col_scales.size();
+          const double rsc_d = row_scales[aniso ? (sp_idx / csc_n) : sp_idx];
+          const double csc_d = col_scales[aniso ? (sp_idx % csc_n) : sp_idx];
+          const double sc_geom = aniso ? std::sqrt(rsc_d * csc_d) : rsc_d;
           for (int k = 0; k < n_cols; ++k) {
             if (sums[k] <= req_sum_i16) continue;
             const double sc = static_cast<double>(sums[k]) * static_cast<double>(inv_pts64);
@@ -6277,7 +6297,7 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
             cand.column = static_cast<double>(c_idx + k) * sparse_step;
             cand.angle = ang_val;
             cand.score = sc;
-            cand.scale = rsc_d;
+            cand.scale = sc_geom;
             cand.row_scale = rsc_d;
             cand.col_scale = csc_d;
             blk_hits[k].push_back(cand);
