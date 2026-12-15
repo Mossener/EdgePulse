@@ -5850,11 +5850,12 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
     int pad_r = 0, pad_c = 0, pad_w = 0, pad_h = 0;
     FloatBuf pad_ux_buf, pad_uy_buf, local_ux_buf, local_uy_buf;
     if (block8_kernel_on && sweep_ablate == 0 && block_scales_eligible &&
-        pair_field != nullptr && pair_level != nullptr && sweep_level == 1 &&
+        pair_field != nullptr && pair_level != nullptr && sweep_level <= 1 &&
         coarse_nearest_from <= 2 && pair_level->points.size() >= 16 &&
         pair_field->ux.size() != pair_field->gx.size() &&
-        (ignores_local_polarity(model) ||
-         static_cast<size_t>(pair_field->width) * pair_field->height >= 500000)) {
+        (ignores_local_polarity(model) || sweep_level == 0 ||
+         static_cast<size_t>(pair_field->width) * pair_field->height >= 500000 ||
+         static_cast<size_t>(pair_field->width) * pair_field->height * angles >= 2000000)) {
       auto& mf = const_cast<GradientField&>(*pair_field);
       const size_t n_px = mf.gx.size();
       mf.ux.resize(n_px);
@@ -5892,14 +5893,14 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
       });
     }
     const int eff_nearest_from =
-        (pair_field != nullptr && sweep_level == 1 &&
+        (pair_field != nullptr && sweep_level <= 1 &&
          pair_field->ux.size() == pair_field->gx.size())
-            ? std::min(1, coarse_nearest_from)
+            ? 0
             : coarse_nearest_from;
     const bool use_block8 =
         block8_kernel_on && sweep_ablate == 0 && block_scales_eligible &&
         pair_field != nullptr && pair_level != nullptr &&
-        eff_nearest_from > 0 && sweep_level >= eff_nearest_from &&
+        sweep_level >= eff_nearest_from &&
         lane_mask_on && default_score_form &&
         (model.metric == SM_METRIC_USE_POLARITY ||
          model.metric == SM_METRIC_IGNORE_GLOBAL_POLARITY ||
@@ -5944,7 +5945,7 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
           !model.from_contour &&
           (model.metric == SM_METRIC_USE_POLARITY ||
            model.metric == SM_METRIC_IGNORE_GLOBAL_POLARITY) &&
-          (uniform_scale || aniso || scene_pixels >= 500000 ||
+          (uniform_scale || aniso || sweep_level <= 1 || scene_pixels >= 500000 ||
            model.metric == SM_METRIC_IGNORE_GLOBAL_POLARITY);
       const bool small_local_lv1 =
           model.from_contour && ignores_local_polarity(model) &&
@@ -6154,7 +6155,7 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
          (!model.from_contour &&
           (model.metric == SM_METRIC_USE_POLARITY ||
            model.metric == SM_METRIC_IGNORE_GLOBAL_POLARITY) &&
-          (uniform_scale || aniso || scene_pixels >= 500000 ||
+          (uniform_scale || aniso || sweep_level <= 1 || scene_pixels >= 500000 ||
            model.metric == SM_METRIC_IGNORE_GLOBAL_POLARITY)));
     int i8_pad_r = 0, i8_pad_c = 0, i8_pad_w = 0;
     static thread_local std::vector<uint8_t, NoInitAllocator<uint8_t>> i8_even_qxy, i8_odd_qxy;
