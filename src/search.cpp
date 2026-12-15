@@ -7519,8 +7519,7 @@ std::vector<FoundPose> find_shape_model(const ShapeModel& model,
       scene.images.empty()
           ? 0
           : static_cast<size_t>(scene.images[0].width) * scene.images[0].height;
-  if (results.empty() && !had_accepted && model.contrast == 0.0 &&
-      model.min_contrast == 0.0 && floor_env == nullptr &&
+  if (results.empty() && !had_accepted && floor_env == nullptr &&
       !(model.from_contour && !uniform_scale && !aniso &&
         model.metric == SM_METRIC_USE_POLARITY &&
         ((!model.levels.empty() &&
@@ -7530,11 +7529,21 @@ std::vector<FoundPose> find_shape_model(const ShapeModel& model,
     const double search_floor = std::min(options.min_score, floor_cap);
     const double retry_floor =
         std::min(options.min_score,
-                 std::clamp(options.min_score - 0.25, 0.25, 0.42));
-    if (search_floor > retry_floor + 1e-9) {
-      // The second pass only lowers internal pruning. The implementation's final
-      // acceptance stage still compares the candidate criterion with options.min_score.
-      results = find_shape_model_impl(model, scene, options, retry_floor, nullptr);
+                 std::clamp(options.min_score - 0.25, 0.22, 0.42));
+    const bool allow_auto_retry =
+        (model.contrast == 0.0 && model.min_contrast == 0.0) ||
+        (!model.from_contour && !uniform_scale && !aniso &&
+         options.greediness > 0.55);
+    if (allow_auto_retry &&
+        (search_floor > retry_floor + 1e-9 || options.greediness > 0.65)) {
+      // Adaptive blur / partial-occlusion rescue pass: relax internal coarse
+      // pruning floor and greediness while keeping the final acceptance
+      // threshold strictly at options.min_score (zero extra FP on negatives).
+      FindOptions retry_opts = options;
+      if (retry_opts.greediness > 0.55) {
+        retry_opts.greediness = std::max(0.45, retry_opts.greediness - 0.30);
+      }
+      results = find_shape_model_impl(model, scene, retry_opts, retry_floor, nullptr);
       retried_with_lower_floor = true;
     }
   }
