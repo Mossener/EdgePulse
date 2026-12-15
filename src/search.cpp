@@ -5901,12 +5901,13 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
       const int lv0_min_dim = model.levels.empty()
           ? 0 : std::min(model.levels[0].width, model.levels[0].height);
       const bool large_scene_int8 =
-          !model.from_contour && !aniso && !uniform_scale &&
-          scene_pixels >= 2000000 && model.metric == SM_METRIC_USE_POLARITY;
+          !model.from_contour && !aniso &&
+          model.metric == SM_METRIC_USE_POLARITY &&
+          (uniform_scale || scene_pixels >= 2000000);
       const bool small_local_lv1 =
           model.from_contour && ignores_local_polarity(model) &&
           sweep_level == 1 && lv0_min_dim < 140;
-      if (model.from_contour && uniform_scale && prerot_pts > 112)
+      if (uniform_scale && prerot_pts > 112)
         prerot_pts = 112;
       else if (small_local_lv1 && prerot_pts > 320)
         prerot_pts = 320;
@@ -6093,8 +6094,8 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
         use_block8 && !aniso &&
         ((model.from_contour &&
           (ignores_local_polarity(model) || model.metric == SM_METRIC_USE_POLARITY)) ||
-         (!model.from_contour && !uniform_scale && scene_pixels >= 2000000 &&
-          model.metric == SM_METRIC_USE_POLARITY));
+         (!model.from_contour && model.metric == SM_METRIC_USE_POLARITY &&
+          (uniform_scale || scene_pixels >= 2000000)));
     int i8_pad_r = 0, i8_pad_c = 0, i8_pad_w = 0;
     static thread_local std::vector<uint8_t, NoInitAllocator<uint8_t>> i8_even_qxy, i8_odd_qxy;
     if (use_int8_block16 && (i8_cache_hit || !prerot.empty())) {
