@@ -5270,24 +5270,128 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
     const int parsed = std::atoi(env);
     return parsed > 0 ? parsed : 0;
   }();
+  const int requested_candidates =
+      (options.num_matches == 0)
+          ? std::max(options.candidates_per_level, 256)
+          : (options.num_matches > 1
+                 ? std::max(options.candidates_per_level,
+                            std::min(256, options.num_matches * 3))
+                 : options.candidates_per_level);
   const int level_candidates =
-      candidates_cap > 0 ? std::min(candidates_cap, options.candidates_per_level)
-                         : options.candidates_per_level;
+      candidates_cap > 0 ? std::min(candidates_cap, requested_candidates)
+                         : requested_candidates;
+  double model_min_x = 0.0, model_max_x = 0.0, model_min_y = 0.0, model_max_y = 0.0;
   const double model_radius =
       model.levels.empty()
           ? 0.0
           : [&] {
               double radius = 0.0;
+              bool first = true;
               for (const ModelPoint& point : model.levels[0].points) {
-                radius = std::max(
-                    radius,
-                    std::sqrt(static_cast<double>(point.x) * point.x +
-                              static_cast<double>(point.y) * point.y));
+                const double px = static_cast<double>(point.x);
+                const double py = static_cast<double>(point.y);
+                if (first) {
+                  model_min_x = model_max_x = px;
+                  model_min_y = model_max_y = py;
+                  first = false;
+                } else {
+                  model_min_x = std::min(model_min_x, px);
+                  model_max_x = std::max(model_max_x, px);
+                  model_min_y = std::min(model_min_y, py);
+                  model_max_y = std::max(model_max_y, py);
+                }
+                radius = std::max(radius, std::sqrt(px * px + py * py));
               }
               return radius;
             }();
+  const double obb_half_x = std::max(1.0, 0.5 * (model_max_x - model_min_x));
+  const double obb_half_y = std::max(1.0, 0.5 * (model_max_y - model_min_y));
+  const double obb_cx = 0.5 * (model_min_x + model_max_x);
+  const double obb_cy = 0.5 * (model_min_y + model_max_y);
+  const double obb_area = 4.0 * obb_half_x * obb_half_y;
   const double overlap_radius =
       options.max_overlap > 0 ? 2.0 * model_radius * options.max_overlap : 0.0;
+
+  // Exact rotated-OBB overlap test (Sutherland-Hodgman polygon intersection /
+  // min-area ratio, matching HALCON's max_overlap semantics). Fast-rejects via
+  // bounding circle first so non-overlapping pairs cost only 2 multiplies.
+  const auto obb_overlaps = [&](double r1, double c1, double a1, double rs1, double cs1,
+                                double r2, double c2, double a2, double rs2, double cs2) -> bool {
+    if (options.max_overlap <= 0.0 || obb_area <= 1.0) return false;
+    const double max_s = std::max({rs1, cs1, rs2, cs2, 1.0});
+    const double dr0 = r1 - r2;
+    const double dc0 = c1 - c2;
+    const double bound = 2.0 * model_radius * max_s;
+    if (dr0 * dr0 + dc0 * dc0 >= bound * bound) return false;
+
+    struct Pt2 { double x, y; };
+    auto make_obb = [&](double row, double col, double ang, double rsc, double csc,
+                        Pt2 out[4]) {
+      const double ca = std::cos(ang), sa = std::sin(ang);
+      const double lx[4] = {obb_cx - obb_half_x, obb_cx + obb_half_x,
+                            obb_cx + obb_half_x, obb_cx - obb_half_x};
+      const double ly[4] = {obb_cy - obb_half_y, obb_cy - obb_half_y,
+                            obb_cy + obb_half_y, obb_cy + obb_half_y};
+      for (int i = 0; i < 4; ++i) {
+        out[i].x = csc * (ca * lx[i] + sa * ly[i]) + col;
+        out[i].y = rsc * (-sa * lx[i] + ca * ly[i]) + row;
+      }
+    };
+    Pt2 poly1[4], poly2[4];
+    make_obb(r1, c1, a1, rs1, cs1, poly1);
+    make_obb(r2, c2, a2, rs2, cs2, poly2);
+
+    // Ensure CCW winding for clipping
+    auto signed_area = [](const Pt2* p, int n) {
+      double a = 0.0;
+      for (int i = 0; i < n; ++i) {
+        const Pt2& u = p[i];
+        const Pt2& v = p[(i + 1) % n];
+        a += u.x * v.y - v.x * u.y;
+      }
+      return 0.5 * a;
+    };
+    if (signed_area(poly1, 4) < 0.0) std::reverse(poly1, poly1 + 4);
+    if (signed_area(poly2, 4) < 0.0) std::reverse(poly2, poly2 + 4);
+
+    // Sutherland-Hodgman clip poly1 against the 4 half-planes of poly2
+    Pt2 buf_a[16], buf_b[16];
+    int n_cur = 4;
+    for (int i = 0; i < 4; ++i) buf_a[i] = poly1[i];
+    for (int e = 0; e < 4 && n_cur > 0; ++e) {
+      const Pt2& a = poly2[e];
+      const Pt2& b = poly2[(e + 1) & 3];
+      const double ex = b.x - a.x, ey = b.y - a.y;
+      int n_next = 0;
+      for (int i = 0; i < n_cur; ++i) {
+        const Pt2& cur = buf_a[i];
+        const Pt2& prev = buf_a[(i + n_cur - 1) % n_cur];
+        const double d_cur = ex * (cur.y - a.y) - ey * (cur.x - a.x);
+        const double d_prev = ex * (prev.y - a.y) - ey * (prev.x - a.x);
+        if (d_cur >= 0.0) {
+          if (d_prev < 0.0) {
+            const double t = d_prev / (d_prev - d_cur);
+            buf_b[n_next++] = {prev.x + t * (cur.x - prev.x),
+                               prev.y + t * (cur.y - prev.y)};
+          }
+          buf_b[n_next++] = cur;
+        } else if (d_prev >= 0.0) {
+          const double t = d_prev / (d_prev - d_cur);
+          buf_b[n_next++] = {prev.x + t * (cur.x - prev.x),
+                             prev.y + t * (cur.y - prev.y)};
+        }
+      }
+      n_cur = n_next;
+      for (int i = 0; i < n_cur; ++i) buf_a[i] = buf_b[i];
+    }
+    if (n_cur < 3) return false;
+    const double inter = std::fabs(signed_area(buf_a, n_cur));
+    const double area1 = obb_area * std::fabs(rs1 * cs1);
+    const double area2 = obb_area * std::fabs(rs2 * cs2);
+    const double denom = std::min(area1, area2);
+    if (denom <= 1e-6) return false;
+    return (inter / denom) > options.max_overlap;
+  };
   const double geom_base_angle_step =
       (model_radius > 1.0) ? auto_angle_step(model_radius) : (kPi / 180.0);
   const double eff_base_angle_step =
@@ -5298,6 +5402,10 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
   const bool multi_cluster_quota =
       (candidates_cap == 0 && options.num_matches != 1 && overlap_radius > 24.0);
   const double cluster_quota_rad = multi_cluster_quota ? overlap_radius : 0.0;
+  const size_t coarse_cluster_cap =
+      multi_cluster_quota ? static_cast<size_t>(std::max(160, level_candidates)) : 0;
+  const size_t level_cluster_cap =
+      multi_cluster_quota ? static_cast<size_t>(std::max(48, level_candidates)) : 0;
 
   // Radius of the coarse-level position suppression, in multiples of the level step.
   // Suppressing too aggressively merges poses that are sub-pixel apart, and the coarse
@@ -6764,10 +6872,10 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
     }
     if (coarse_nms > 0.0)
       suppress(candidates, coarse_nms * sparse_step, sparse_angle_step,
-               static_cast<size_t>(options.candidates_per_level) *
+               static_cast<size_t>(level_candidates) *
                    (ignores_local_polarity(model) && sweep_level == 1 ? 2 : 4),
                cluster_quota_rad, multi_cluster_quota ? 16 : 0,
-               multi_cluster_quota ? 160 : 0,
+               coarse_cluster_cap,
                uniform_scale ? coarse_scale_step * 1.5 : 0.0);
     clock.lap(&clock.coarse_nms);
     // Second pass at full resolution at this same level, around the survivors of
@@ -6848,7 +6956,7 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
         suppress(polished, coarse_nms * step, angle_step,
                  static_cast<size_t>(level_candidates),
                  cluster_quota_rad, multi_cluster_quota ? 6 : 0,
-                 multi_cluster_quota ? 48 : 0,
+                 level_cluster_cap,
                  uniform_scale ? coarse_scale_step : 0.0);
       candidates.swap(polished);
       if (std::getenv("SM_TIMING") != nullptr)
@@ -6891,7 +6999,7 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
           transitioned.insert(transitioned.end(), part.begin(), part.end());
         suppress(transitioned, 2.0 * transition_step, angle_step,
                  static_cast<size_t>(level_candidates), cluster_quota_rad,
-                 multi_cluster_quota ? 6 : 0, multi_cluster_quota ? 48 : 0);
+                 multi_cluster_quota ? 6 : 0, level_cluster_cap);
         candidates.swap(transitioned);
       }
     }
@@ -7200,7 +7308,7 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
     suppress(refined, 2.0 * step, 2.0 * angle_step,
              static_cast<size_t>(level_candidates),
              cluster_quota_rad, multi_cluster_quota ? 6 : 0,
-             multi_cluster_quota ? 48 : 0,
+             level_cluster_cap,
              uniform_scale ? 2.0 * level_scale_step : 0.0);
     // NOTE: score-based pruning between levels was measured and REJECTED: it cut
     // the levels stage from 14.6 ms to 8.3 ms but the sub-pixel stage is
@@ -7256,9 +7364,10 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
                                : 2.0 * std::max(options.row_scale_step,
                                                 options.col_scale_step)))
           continue;
-        const double dr = other.row - candidate.row;
-        const double dc = other.column - candidate.column;
-        if (dr * dr + dc * dc < overlap_radius * overlap_radius) {
+        if (obb_overlaps(other.row, other.column, other.angle,
+                         other.row_scale, other.col_scale,
+                         candidate.row, candidate.column, candidate.angle,
+                         candidate.row_scale, candidate.col_scale)) {
           duplicate = true;
           break;
         }
@@ -7456,9 +7565,10 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
     for (const FoundPose& pose : results) {
       bool duplicate = false;
       for (const FoundPose& kept : unique) {
-        const double dr = kept.row - pose.row;
-        const double dc = kept.column - pose.column;
-        if (dr * dr + dc * dc < overlap_radius * overlap_radius) {
+        if (obb_overlaps(kept.row, kept.column, kept.angle,
+                         kept.row_scale, kept.col_scale,
+                         pose.row, pose.column, pose.angle,
+                         pose.row_scale, pose.col_scale)) {
           duplicate = true;
           break;
         }
