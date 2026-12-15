@@ -7432,11 +7432,16 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
                                            candidate.column, candidate.angle,
                                            candidate.row_scale, candidate.col_scale)
             : candidate.score;
+    const bool pre_refine_slack =
+        (options.sub_pixel != SM_SUBPIXEL_NONE) &&
+        (uniform_scale || aniso || floor_override > 0.0);
     const double acceptance_floor =
         (uniform_scale || aniso)
             ? std::max(0.0, options.min_score -
                                 (model.from_contour ? 0.20 : 0.08))
-            : options.min_score;
+            : (pre_refine_slack
+                   ? std::max(0.0, options.min_score - 0.10)
+                   : options.min_score);
     if (acceptance_score < acceptance_floor) continue;
     accepted.push_back(candidate);
     const size_t accepted_limit = (uniform_scale || aniso)
@@ -7567,7 +7572,8 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
         final_pose.score = score_under_halcon_criterion(
             model, scene, 0, final_pose.row, final_pose.column, final_pose.angle,
             final_pose.row_scale, final_pose.col_scale);
-      if ((uniform_scale || aniso) && final_pose.score < options.min_score)
+      if ((uniform_scale || aniso || floor_override > 0.0) &&
+          final_pose.score < options.min_score)
         continue;
       FoundPose pose;
       pose.row = final_pose.row;
