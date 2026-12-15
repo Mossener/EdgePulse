@@ -5485,15 +5485,21 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
       scene_pixels >= 8000000 && !model.levels.empty() &&
       lv0_min_side >= 160 &&
       std::getenv("SM_SWEEP_DEPTH") == nullptr;
+  const bool megapixel_uniform_scale_deep_sweep =
+      !model.from_contour && uniform_scale && !aniso &&
+      top <= 3 && scene_pixels >= 3000000 && lv0_min_side >= 140 &&
+      std::getenv("SM_SWEEP_DEPTH") == nullptr;
   const bool auto_deep_sweep =
       large_contour_deep_sweep || large_scene_image_deep_sweep ||
-      elongated_image_deep_sweep ||
+      elongated_image_deep_sweep || megapixel_uniform_scale_deep_sweep ||
       (model.contrast == 0.0 && model.min_contrast == 0.0 && top == 2 &&
        !uniform_scale && !aniso && scene_pixels >= 2000000 &&
        std::getenv("SM_SWEEP_DEPTH") == nullptr);
   if (auto_deep_sweep) {
     const int desired_level =
-        (scene_pixels >= 6000000 || large_scene_image_deep_sweep) ? 4 : 3;
+        megapixel_uniform_scale_deep_sweep
+            ? std::min(top + 1, 4)
+            : ((scene_pixels >= 6000000 || large_scene_image_deep_sweep) ? 4 : 3);
     sweep_level = std::min(scene.levels() - 1,
                            std::max(top_requested, desired_level));
   }
@@ -5527,7 +5533,9 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
                                     !uniform_scale &&
                                     (scene_pixels >= 500000 ||
                                      model.levels[0].points.size() > 8000)) ||
-                                   elongated_image_deep_sweep)
+                                   elongated_image_deep_sweep ||
+                                   (megapixel_uniform_scale_deep_sweep &&
+                                    lv0_min_side >= 140))
                                       ? sweep_level
                                       : top_requested));
     // Precomputed rotation table: the sweep needs no trig per pose, while the
