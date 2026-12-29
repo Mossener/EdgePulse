@@ -47,6 +47,14 @@ $outFile = Join-Path $root 'build/verify_stdout.txt'
 $errFile = Join-Path $root 'build/verify_stderr.txt'
 # Pin worker count for reproducible benchmark numbers across iterations.
 $env:SM_THREADS = '8'
+# Pin the benchmark (and the children it inherits) to the first 12 logical CPUs
+# (P-cores on hybrid CPUs). Without this, migrations to E-cores caused >20%
+# run-to-run swings on the same binary. Revert with ProcessorAffinity = -1.
+try {
+  [System.Diagnostics.Process]::GetCurrentProcess().ProcessorAffinity = [IntPtr]0xFFF
+} catch {
+  Write-Host 'WARN: could not pin CPU affinity; benchmark numbers may be noisier'
+}
 
 $psi = New-Object System.Diagnostics.ProcessStartInfo
 $psi.FileName = $exe
