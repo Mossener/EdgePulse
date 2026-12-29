@@ -5950,8 +5950,19 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
       const bool small_local_lv1 =
           model.from_contour && ignores_local_polarity(model) &&
           sweep_level == 1 && lv0_min_dim < 140;
-      if ((uniform_scale || aniso) && prerot_pts > 112)
-        prerot_pts = 112;
+      static const size_t scale_cap = [] {
+        const char* env = std::getenv("SM_PREROT_SCALE_CAP");
+        const int parsed = env == nullptr ? 112 : std::atoi(env);
+        return static_cast<size_t>(parsed > 0 ? parsed : 112);
+      }();
+      static const size_t general_cap = [] {
+        const char* env = std::getenv("SM_PREROT_CAP");
+        if (env == nullptr) return static_cast<size_t>(112);
+        const int parsed = std::atoi(env);
+        return static_cast<size_t>(parsed > 0 ? parsed : 0);
+      }();
+      if ((uniform_scale || aniso) && prerot_pts > scale_cap)
+        prerot_pts = scale_cap;
       else if (small_local_lv1 && prerot_pts > 320)
         prerot_pts = 320;
       else if (model.from_contour && scene_pixels >= 8000000 && prerot_pts > 128)
@@ -5964,6 +5975,9 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
       else if (model.from_contour && sweep_level == 1 && lv0_min_dim >= 140 &&
                prerot_pts > 256)
         prerot_pts = 256;
+      if (general_cap > 0 && large_scene_int8 && scene_pixels < 8000000 &&
+          prerot_pts > general_cap)
+        prerot_pts = general_cap;
       const int cw = pair_field->width;
       const int ch = pair_field->height;
       if (ignores_local_polarity(model)) {
