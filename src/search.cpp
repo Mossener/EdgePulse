@@ -5660,11 +5660,15 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
     // deg while the position stays inside 0.5 px), so F = 2 stays: the speed at F = 2
     // is already at parity (10.9 ms against HALCON's 10 ms) and accuracy outranks it.
     // F = 4 additionally loses candidates at 45 deg.
-    static const double sparse_angle_factor = [] {
+    static const double sparse_angle_default = [] {
       const char* env = std::getenv("SM_SPARSE_ANGLE");
-      const double parsed = env == nullptr ? 2.0 : std::atof(env);
-      return parsed >= 1.0 ? parsed : 2.0;
+      const double parsed = env == nullptr ? 2.2 : std::atof(env);
+      return parsed >= 1.0 ? parsed : 2.2;
     }();
+    const double sparse_angle_factor =
+        options.dense_sweep_angles
+            ? std::min(2.0, sparse_angle_default)
+            : sparse_angle_default;
     // The table is read by one thing only -- the regional pre-test in the sweep -- and that test is off when
     // SM_PRESCREEN=0 or SM_PRESCREEN_ENERGY is non-positive. The call used to sit outside that guard, so the
     // documented way to disable the prescreen still paid for its table: measured single-threaded and
@@ -7778,6 +7782,15 @@ std::vector<FoundPose> find_shape_model(const ShapeModel& model,
       results = find_shape_model_impl(model, scene, retry_opts, retry_floor, nullptr);
       retried_with_lower_floor = true;
     }
+  }
+  // Phase 2: 0-hit coarse-angle fallback. The default sweep uses a 2.2x sparse
+  // angle step (about 9% fewer sweep angles) to shorten the coarse stage; if
+  // that leaves no accepted pose, redo the search once with the dense 2.0x
+  // angle step. Only empty-result paths pay for the denser sweep.
+  if (results.empty() && !options.dense_sweep_angles) {
+    FindOptions dense_opts = options;
+    dense_opts.dense_sweep_angles = true;
+    results = find_shape_model_impl(model, scene, dense_opts, 0.0, &had_accepted);
   }
   if (retried_with_lower_floor && model.from_contour && !uniform_scale && !aniso &&
       model.metric == SM_METRIC_USE_POLARITY) {

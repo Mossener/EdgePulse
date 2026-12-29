@@ -26,6 +26,8 @@ struct FindOptions {
   int num_levels = 0;  ///< 0 = every level in the model
   double greediness = 0.5;
   int candidates_per_level = 6;  ///< top-K tracked between levels
+  /// Retry-only dense angle sampling in the coarse sweep (0-hit fallback).
+  bool dense_sweep_angles = false;
   /// Scale search range, matching HALCON's create/find_scaled_shape_model. A step
   /// of 0 means "no scaling" and keeps the search exactly as before.
   double scale_min = 1.0;
