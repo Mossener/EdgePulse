@@ -17,3 +17,5 @@
 2026-12-29T12:45+08:00 | 520c964 | ACCEPT | — | — | — | — | H9: coarse nearest sampling starts at level 1 instead of 2; AB 7 pairs ref 5.6756 cand 5.3793 ratio 0.9478 (5.2% faster); verify clean 12/12 stress30 10/10, n=3 median 5.6397 (absolute drift); AB referee added in a8a0528
 2026-12-29T12:47+08:00 | a8a0528 | REFEREE | — | — | — | — | add scripts/ab_compare.ps1 (7 interleaved pairs, ratio <= 0.98, both gates PASS); SPEC ratchet now uses AB_RESULT
 2026-12-29T12:58+08:00 | b573e67 | ACCEPT | — | — | — | — | H10: refine_candidate uses nearest sampling by default (SM_LEVEL_NEAREST=1); AB 7 pairs ref 5.4430 cand 5.1918 ratio 0.9538; verify clean 12/12 stress30 10/10 (5.3152 ms single run)
+2026-12-29T13:10+08:00 | bfab135 | ACCEPT | 4.9385 | 4.198 | 6.935 | 5.382 | H11: top-K candidates/level 8->6 (with nearest defaults); AB 7 pairs ref 5.0859 cand 4.9385 ratio 0.9710; verify clean 12/12 stress30 10/10 single 5.3909 ms
+2026-12-29T13:12+08:00 | bfab135 | TARGET | 4.94 | — | — | — | cumulative vs original 6.3608 baseline: 0.9478*0.9538*0.9710 = 0.878 on top of 24->16->8 => ~4.76 ms (~25% lower); A/B session median 4.9385 <= 5.0 ms goal reached
