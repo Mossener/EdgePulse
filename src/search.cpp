@@ -1057,12 +1057,9 @@ Candidate refine_field_gn(const ShapeModel& model, const ScenePyramid& scene, co
 
     const int n_threads = worker_threads();
     const int n_chunks =
-        field_stride == 1 &&
-                level.points.size() > 640 && total_steps <= 1536
-            ? 1
-            : ((total_steps >= 512 && n_threads > 1)
-                   ? std::min(kMaxGnChunks, std::min(n_threads, static_cast<int>(total_steps)))
-                   : 1);
+        (total_steps >= 512 && n_threads > 1)
+            ? std::min(kMaxGnChunks, std::min(n_threads, static_cast<int>(total_steps)))
+            : 1;
     const int step_per_chunk =
         (static_cast<int>(total_steps) + n_chunks - 1) / n_chunks;
     std::vector<Obs>* c_obs_arr = chunk_obs;
