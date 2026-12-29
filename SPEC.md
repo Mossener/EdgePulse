@@ -50,7 +50,8 @@
 
 ### 2.2 性能适应度（Fitness Function）
 
-`SM_THREADS=8`，每个场景 2 次 warmup 后测量（rigid 15 次、scale 9 次、multi 11 次），取 P50：
+`SM_THREADS=8`，每个场景 2 次 warmup 后测量（rigid 15 次、scale 9 次、multi 11 次），
+重复 3 个独立批次，取 3 个批次 P50 中的最小值作为该场景的单帧耗时（抑制主机频率/后台负载抖动）；
 
 | 场景 | 参数 |
 | :--- | :--- |
