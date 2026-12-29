@@ -79,13 +79,14 @@
 
 ## 4. 停止条件
 
-- 达到目标 `FITNESS_MS ≤ 6.5 ms`（相对 ~9.3 ms 基线提升 ≥ 30%），且所有精度/召回门保持通过；或
+目标 `FITNESS_MS ≤ 5.0 ms`（相对 6.36 ms 基线提升约 21%），且所有精度/召回门保持通过；或
 - 完成 15 轮被接受的有效优化，且连续 3 轮没有 ≥2% 的可接受提升。
 
 结束时输出最终优化报告，列出保留与丢弃的每一轮，并确保独立分支已推送到 `origin`。
 
-## 5. 基线记录（2026-12-29，v0.1.3 之后）
+## 5. 基线记录（2026-12-29，v0.1.3 之后，commit `abca9a0`）
 
-环境：Windows x64 · Intel Core i5-13500HX · MinGW-w64 g++ · `SM_THREADS=8`。
-Baseline：clean 12/12，stress30 10/10；
-`rigid1080=5.225 ms`，`scale1080=15.835 ms`，`multi1080=9.735 ms`，`FITNESS_MS=9.3041 ms`。
+环境：Windows x64 · Intel Core i5-13500HX · MinGW-w64 g++ · `SM_THREADS=8` · 进程绑定前 12 个逻辑 CPU。
+裁判校准：3 个独立进程运行 fitness 为 6.29 / 6.36 / 6.64 ms，取中位 6.3608 ms（代表运行：
+`rigid1080=4.405 ms`，`scale1080=9.661 ms`，`multi1080=6.047 ms`）。clean 12/12，stress30 10/10。
+更早的 9.30 ms 记录因未绑定 CPU、批次抖动大而作废，仅保留在 bench_history.log 中。
