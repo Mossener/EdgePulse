@@ -1,0 +1,6 @@
+# EdgePulse benchmark history (branch agent/bench-driven-opt)
+# Format: timestamp | commit | status | fitness_ms | rigid_p50 | scale_p50 | multi_p50 | note/hypothesis
+# Baseline environment: Windows x64, Intel i5-13500HX, MinGW-w64 g++ -O2 -mavx2 -mfma, SM_THREADS=8
+# Gates: clean 12/12 (rigid <=0.5px, scaled <=1.0px, angle <=0.5deg, scale <=0.02), stress30 recall 10/10, BENCH_TARGET all pass
+
+2026-12-29T11:35+08:00 | 2d847eb | BASELINE | 9.3041 | 5.225 | 15.835 | 9.735 | v0.1.3 + immutable harness; clean 12/12 stress30 10/10
