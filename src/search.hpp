@@ -25,7 +25,7 @@ struct FindOptions {
   int sub_pixel = SM_SUBPIXEL_NONE;
   int num_levels = 0;  ///< 0 = every level in the model
   double greediness = 0.5;
-  int candidates_per_level = 16;  ///< top-K tracked between levels
+  int candidates_per_level = 8;  ///< top-K tracked between levels
   /// Scale search range, matching HALCON's create/find_scaled_shape_model. A step
   /// of 0 means "no scaling" and keeps the search exactly as before.
   double scale_min = 1.0;
