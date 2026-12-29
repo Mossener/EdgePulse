@@ -68,8 +68,8 @@ struct PersistentThreadPool {
       // without paying kernel wakeup latency; falls back to condition_variable sleep when idle.
       static const int pool_spin = [] {
         const char* env = std::getenv("SM_POOL_SPIN");
-        const int parsed = env == nullptr ? 40000 : std::atoi(env);
-        return parsed > 0 ? parsed : 40000;
+        const int parsed = env == nullptr ? 150000 : std::atoi(env);
+        return parsed > 0 ? parsed : 150000;
       }();
       bool ready = false;
       for (int spin = 0; spin < pool_spin; ++spin) {
