@@ -1136,12 +1136,12 @@ Candidate refine_field_gn(const ShapeModel& model, const ScenePyramid& scene, co
             const double ux = static_cast<double>(gx0) / gn;
             const double uy = static_cast<double>(gy0) / gn;
 
-            constexpr int kSteps = 4;
+            constexpr int kSteps = 6;
             constexpr double kStep = 0.25;
             double weight_sum = 0.0, weighted = 0.0;
             if (deep) {
 #if defined(__GNUC__)
-#pragma GCC unroll 9
+#pragma GCC unroll 13
 #endif
               for (int step = -kSteps; step <= kSteps; ++step) {
                 const double soff = step * kStep;
@@ -5662,8 +5662,8 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
     // F = 4 additionally loses candidates at 45 deg.
     static const double sparse_angle_default = [] {
       const char* env = std::getenv("SM_SPARSE_ANGLE");
-      const double parsed = env == nullptr ? 7.0 : std::atof(env);
-      return parsed >= 1.0 ? parsed : 7.0;
+      const double parsed = env == nullptr ? 8.0 : std::atof(env);
+      return parsed >= 1.0 ? parsed : 8.0;
     }();
     const double sparse_angle_factor =
         options.dense_sweep_angles
