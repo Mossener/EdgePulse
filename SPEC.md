@@ -1,0 +1,90 @@
+# EdgePulse 自主优化协议（Benchmark-Driven Optimization）
+
+本文件定义在独立分支 `agent/bench-driven-opt` 上无人值守迭代 EdgePulse 的规则。
+目标不是“多改代码”，而是在**不可篡改的裁判系统**下持续逼近性能极限：
+功能正确性（精度 / 召回）是硬门槛，性能是适应度函数，只有同时满足二者才允许保留修改。
+
+## 0. 工作分支与交付
+
+- 只允许在 `agent/bench-driven-opt`（及其后续 `agent/opt-*` 子分支）工作；**禁止修改或推送 `main`**。
+- 每次被接受的优化都以普通提交记录在该独立分支，并推送到 `origin` 的同名分支。
+- 最终报告必须包含：提交列表、每轮假设与结果、最终 `FITNESS_MS`、精度/召回数据、未保留的思路及原因。
+- 不创建 PR 到主分支；由项目所有者审查后再决定是否合并。
+
+## 1. 不可变边界（Read-Only Constraints）
+
+以下内容在整轮优化中只读，任何修改都视为无效迭代并必须回滚：
+
+- `include/` 下的公共 C ABI 头文件与导出表（函数签名、结构体布局、枚举值）。
+- `tests/` 下的合成数据集生成逻辑、场景参数、Ground Truth 与断言阈值。
+- `scripts/verify.ps1`（编译参数、超时、线程数、判定逻辑）。
+- `tools/build.ps1` 的编译优化配置（`-O2 -mavx2 -mfma -std=c++17 -funroll-loops -DNDEBUG -fno-math-errno`）。
+  允许仅在 `src/` 新增源文件时向 `$core` 列表追加文件名，不得调整 flag。
+- `dist/` 下的预编译二进制不参与评分，不得通过替换二进制“优化”。
+
+允许修改范围：`src/` 内的实现与内部头文件、`bench_history.log`，以及 `docs/benchmarks.md` 的追加记录。
+不得通过环境变量默认值（如 `SM_*`）改变 `verify.ps1` 下的必须路径来绕过测试；所有优化必须在
+默认参数 + `SM_THREADS=8` 下生效。
+
+## 2. 裁判系统（Test Harness）
+
+入口：`powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify.ps1`
+
+脚本用与产品一致的优化配置编译 `build/eval_harness.exe`（链接 `src/` 核心源文件 + `tests/bench_harness.cpp`），
+在 180 s 硬超时内运行，输出以 `RESULT=PASS/FAIL` 结尾。
+
+固定夹具：256×256 合成工业轮廓件（非对称切口 + 凸耳 + 4 个孔 + 2 个槽 + 底边缺口，
+模板与场景都做 [1,4,6,4,1]/16 可分离二项式模糊以模拟相机光学），场景为 960×540 或 1920×1080
+带低频纹理 + 高斯噪声的灰度图。所有数据由进程内确定性 PRNG 生成，无外部数据与网络依赖。
+
+### 2.1 精度硬门槛（必须全部通过）
+
+- `clean` 集（12 例：8 个全角度刚体姿态 + 4 个等比缩放 0.90/0.95/1.05/1.10，噪声 σ=1.0，无遮挡）：
+  - 召回率 100%；
+  - 刚体例定位误差 ≤ 0.5 px，缩放例定位误差 ≤ 1.0 px（缩放精修路径的基线上限）；
+  - 角度误差 ≤ 0.5°；
+  - 缩放误差 ≤ 0.02。
+- `stress30` 集（10 例：6 个刚体角度 + 4 个缩放姿态；30% 局部遮挡 + σ=3.0 高斯噪声）：
+  - 召回率 100%（Baseline 的极限位姿误差会随噪声/遮挡上升，按项目已有压测方法只把召回作为硬门槛，误差仅记录）。
+- 三个 1920×1080 性能场景的目标位姿同样必须落在对应精度门内（`BENCH_TARGET gate=1`）。
+
+### 2.2 性能适应度（Fitness Function）
+
+`SM_THREADS=8`，每个场景 2 次 warmup 后测量（rigid 15 次、scale 9 次、multi 11 次），取 P50：
+
+| 场景 | 参数 |
+| :--- | :--- |
+| `rigid1080` | 1920×1080，单目标 33.7°，360° 全角搜索，`min_score=0.5`，`num_matches=1`，LEAST_SQUARES |
+| `scale1080` | 1920×1080，单目标 142.5°/0.94×，360° 全角 + 等比 0.85–1.15（步长 0.02） |
+| `multi1080` | 1920×1080，2 个目标（33.7° 与 251.2°），360° 全角，`num_matches=2` |
+
+`FITNESS_MS = cbrt(rigid1080_p50 × scale1080_p50 × multi1080_p50)`，越低越好。
+
+## 3. 迭代闭环（ReAct + Ratchet）
+
+1. **构建与校验**：运行 `scripts/verify.ps1`，确认 `RESULT=PASS`。
+2. **基线记录**：首个通过的版本记录到 `bench_history.log`，提交 `feat: benchmark harness baseline`。
+3. **热点分析**：使用 `SM_TIMING=1` 分阶段计时、静态审查或采样剖析定位热点；写出一个可证伪的优化假设。
+4. **实施修改**：只改 `src/`，保持公共 ABI 与数值语义不变（允许等价变换，不允许删除精度路径）。
+5. **重新校验**：再跑 `scripts/verify.ps1`（超时保护生效）。
+6. **棘轮判定（Ratchet）**：
+   - 编译失败、精度/召回门失败、`BENCH_TARGET` 失败：修正；同一思路连续失败 3 次则
+     `git checkout -- src/` 回滚，并把失败原因写入 `bench_history.log`。
+   - 全部通过且 `FITNESS_MS` 相对已接受基线下降 ≥ 2%：提交 `perf: <假设> (<旧> -> <新>)`，
+     更新 `bench_history.log`，推送分支。
+   - 全部通过但提升 < 2% 或变慢：回滚 `src/`，不保留增加复杂度却无收益的修改；记录到 `bench_history.log`。
+   - 噪声处理：若同一版本连续三次测量的 `FITNESS_MS` 极差超过 10%，以三次中位数作为该轮结果，
+     且在提交信息中注明。
+
+## 4. 停止条件
+
+- 达到目标 `FITNESS_MS ≤ 6.5 ms`（相对 ~9.3 ms 基线提升 ≥ 30%），且所有精度/召回门保持通过；或
+- 完成 15 轮被接受的有效优化，且连续 3 轮没有 ≥2% 的可接受提升。
+
+结束时输出最终优化报告，列出保留与丢弃的每一轮，并确保独立分支已推送到 `origin`。
+
+## 5. 基线记录（2026-12-29，v0.1.3 之后）
+
+环境：Windows x64 · Intel Core i5-13500HX · MinGW-w64 g++ · `SM_THREADS=8`。
+Baseline：clean 12/12，stress30 10/10；
+`rigid1080=5.225 ms`，`scale1080=15.835 ms`，`multi1080=9.735 ms`，`FITNESS_MS=9.3041 ms`。
