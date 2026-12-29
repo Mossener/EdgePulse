@@ -5,3 +5,4 @@
 
 2026-12-29T11:35+08:00 | 2d847eb | BASELINE | 9.3041 | 5.225 | 15.835 | 9.735 | superseded: harness had no affinity/batching, host jitter
 2026-12-29T12:05+08:00 | abca9a0 | BASELINE | 6.3608 | 4.405 | 9.661 | 6.047 | calibrated referee: affinity pin, min-of-3 batches; clean 12/12 stress30 10/10; median of 3 runs (fitness 6.29/6.36/6.64)
+2026-12-29T11:45+08:00 | 2074d82 | ACCEPT | 5.8123 | 3.945 | 9.039 | 5.507 | H1: top-K candidates/level 24->16 for small num_matches; verify median (5.72/5.81/5.96); clean 12/12 stress30 10/10
