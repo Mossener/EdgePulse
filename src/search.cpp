@@ -7013,10 +7013,23 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
         const int parsed = std::atoi(env);
         return parsed >= 1 ? parsed : 1;
       }();
+      static const double polish_skip_ratio = [] {
+        const char* env = std::getenv("SM_POLISH_SKIP_RATIO");
+        const double parsed = env == nullptr ? 0.9 : std::atof(env);
+        return parsed > 0.0 ? parsed : 0.9;
+      }();
+      double polish_top_score = 0.0;
+      for (const Candidate& c : candidates)
+        polish_top_score = std::max(polish_top_score, c.score);
       auto polish_slice = [&](int begin_idx, int end_idx) {
         std::vector<Candidate> slice;
         for (int idx = begin_idx; idx < end_idx; ++idx) {
           const Candidate& candidate = candidates[static_cast<size_t>(idx)];
+          if (polish_skip_ratio > 0.0 &&
+              candidate.score < polish_skip_ratio * polish_top_score) {
+            slice.push_back(candidate);
+            continue;
+          }
           Candidate best = candidate;
           if (auto_deep_sweep)
             best.score = score_at_aniso(
