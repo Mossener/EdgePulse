@@ -1020,11 +1020,15 @@ Candidate refine_field_gn(const ShapeModel& model, const ScenePyramid& scene, co
 
   const bool is_aniso_seed =
       std::fabs(pose.row_scale - pose.col_scale) > 1e-6;
-  static const bool env_with_scale = [] {
+  static const int env_field_scale = [] {
     const char* env = std::getenv("SM_FIELD_SCALE");
-    return env != nullptr && std::atoi(env) != 0;
+    if (env == nullptr) return -1;
+    return std::atoi(env) != 0 ? 1 : 0;
   }();
-  const bool with_scale = env_with_scale && !is_aniso_seed;
+  const bool with_scale =
+      !is_aniso_seed &&
+      (env_field_scale < 0 ? (scale_hint > 0.0 && scale_hint <= 0.1)
+                           : env_field_scale != 0);
 
   struct Obs {
     double a[4];
@@ -7184,10 +7188,18 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
     const auto level_begin = std::chrono::steady_clock::now();
     const double angle_step =
         eff_base_angle_step * static_cast<double>(1 << level);
+    static const int env_field_scale = [] {
+      const char* env = std::getenv("SM_FIELD_SCALE");
+      if (env == nullptr) return -1;
+      return std::atoi(env) != 0 ? 1 : 0;
+    }();
+    const bool gn_refines_scale =
+        uniform_scale && (env_field_scale < 0 || env_field_scale != 0);
+    const bool skip_level_scale = gn_refines_scale && !options.retry_dense_scale;
     const double level_scale_step =
-        uniform_scale ? uniform_level_scale_step(level) : 0.0;
+        (uniform_scale && !skip_level_scale) ? uniform_level_scale_step(level) : 0.0;
     const double level_scale_radius =
-        uniform_scale ? uniform_level_scale_radius(level) : 0.0;
+        (uniform_scale && !skip_level_scale) ? uniform_level_scale_radius(level) : 0.0;
     // Candidates are independent, so the refinement is spread over the workers
     // exactly like the coarse sweep.
     auto refine_slice = [&](int begin, int end) {
@@ -7601,12 +7613,14 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
         continue;
       }
       const double final_scale_hint =
-          uniform_scale
-              ? std::min(options.scale_step, 0.02)
-              : (options.scale_step > 0
-                     ? options.scale_step
-                     : std::max(options.row_scale_step,
-                                options.col_scale_step));
+          options.retry_dense_scale
+              ? 0.0
+              : (uniform_scale
+                     ? std::min(options.scale_step, 0.02)
+                     : (options.scale_step > 0
+                            ? options.scale_step
+                            : std::max(options.row_scale_step,
+                                       options.col_scale_step)));
       if (options.sub_pixel == SM_SUBPIXEL_LEAST_SQUARES)
         if (refine_mode_is_score())
         final_pose = refine_score(model, scene, candidate, 12);
@@ -7797,6 +7811,18 @@ std::vector<FoundPose> find_shape_model(const ShapeModel& model,
     FindOptions dense_opts = options;
     dense_opts.dense_sweep_angles = true;
     results = find_shape_model_impl(model, scene, dense_opts, 0.0, &had_accepted);
+  }
+  static const int env_field_scale = [] {
+    const char* env = std::getenv("SM_FIELD_SCALE");
+    if (env == nullptr) return -1;
+    return std::atoi(env) != 0 ? 1 : 0;
+  }();
+  const bool gn_scale_fast_path =
+      uniform_scale && (env_field_scale < 0 || env_field_scale != 0);
+  if (results.empty() && gn_scale_fast_path && !options.retry_dense_scale) {
+    FindOptions scale_opts = options;
+    scale_opts.retry_dense_scale = true;
+    results = find_shape_model_impl(model, scene, scale_opts, 0.0, &had_accepted);
   }
   if (retried_with_lower_floor && model.from_contour && !uniform_scale && !aniso &&
       model.metric == SM_METRIC_USE_POLARITY) {

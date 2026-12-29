@@ -28,6 +28,8 @@ struct FindOptions {
   int candidates_per_level = 6;  ///< top-K tracked between levels
   /// Retry-only dense angle sampling in the coarse sweep (0-hit fallback).
   bool dense_sweep_angles = false;
+  /// Retry-only: restore discrete level scale search after a GN-scale fast path.
+  bool retry_dense_scale = false;
   /// Scale search range, matching HALCON's create/find_scaled_shape_model. A step
   /// of 0 means "no scaling" and keeps the search exactly as before.
   double scale_min = 1.0;
