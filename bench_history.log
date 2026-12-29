@@ -7,3 +7,10 @@
 2026-12-29T12:05+08:00 | abca9a0 | BASELINE | 6.3608 | 4.405 | 9.661 | 6.047 | calibrated referee: affinity pin, min-of-3 batches; clean 12/12 stress30 10/10; median of 3 runs (fitness 6.29/6.36/6.64)
 2026-12-29T11:45+08:00 | 2074d82 | ACCEPT | 5.8123 | 3.945 | 9.039 | 5.507 | H1: top-K candidates/level 24->16 for small num_matches; verify median (5.72/5.81/5.96); clean 12/12 stress30 10/10
 2026-12-29T11:52+08:00 | fa1ebe8 | ACCEPT | 5.4256 | 4.154 | 7.309 | 5.260 | H2: top-K candidates/level 16->8; verify median (4.88/5.43/5.57); clean 12/12 stress30 10/10; -6.7% vs H1, -14.7% vs baseline
+2026-12-29T12:20+08:00 | — | REJECT | 5.4603 | 3.912 | 7.874 | 5.024 | H3: candidates 8->6; official verify median 5.4603 vs 5.4256 (<2%, ratchet rollback); interleaved A/B 5.278 vs 5.385 not confirmed by referee
+2026-12-29T12:22+08:00 | — | REJECT | — | — | — | — | H4: candidates=4 -> stress30 recall 8/10 FAIL; candidates=6 -> only 1.97% median gain, kept 8
+2026-12-29T12:24+08:00 | — | REJECT | — | — | — | — | H5: coarse-NMS cap 4x->2x -> stress30 9/10 FAIL; coarse-pass-angle=2 -> stress30 9/10 FAIL
+2026-12-29T12:26+08:00 | — | REJECT | — | — | — | — | H6: SM_SWEEP_DEPTH=1 -> clean 9/12, stress30 4/10 FAIL; depth=2 worse; SM_SPARSE_ANGLE=2.5/3 -> stress30 9/10, 8/10 FAIL
+2026-12-29T12:28+08:00 | — | REJECT | — | — | — | — | H7: SM_GREEDY_MULT=0.98 interleaved A/B slower (5.59 vs 5.09); SM_PRESCREEN=0 / ENERGY 8k-20k / NMS 1.5 / nearest-level 3: no >=2% repeatable gain
+2026-12-29T12:30+08:00 | — | REJECT | — | — | — | — | H8: sub-pixel GN iterations 8->6 -> accuracy FAIL; SM_LEVEL_ABLATE=2 -> clean 75%, stress30 90% FAIL; SM_REFINE=auto/score+nn much slower
+2026-12-29T12:32+08:00 | fa1ebe8 | ACTIVE | 5.4256 | 4.154 | 7.309 | 5.260 | goal target 5.0 ms not reached; 2 accepted rounds, ratchet preserved, branch pushed
