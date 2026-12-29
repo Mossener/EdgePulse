@@ -5821,7 +5821,7 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
     }();
     static const int coarse_nearest_from = [] {
       const char* env = std::getenv("SM_COARSE_NEAREST_LEVEL");
-      return env == nullptr ? 2 : std::atoi(env);
+      return env == nullptr ? 1 : std::atoi(env);
     }();
     static const bool lane_mask_on = [] {
       const char* env = std::getenv("SM_LANE_MASK");
