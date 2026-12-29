@@ -64,10 +64,15 @@ struct PersistentThreadPool {
     g_in_pool_worker = true;
     uint64_t seen_gen = 0;
     while (true) {
-      // Short spin (~25 us) keeps workers warm across back-to-back stages of sm_find_model
+      // Short spin keeps workers warm across back-to-back stages of sm_find_model
       // without paying kernel wakeup latency; falls back to condition_variable sleep when idle.
+      static const int pool_spin = [] {
+        const char* env = std::getenv("SM_POOL_SPIN");
+        const int parsed = env == nullptr ? 10000 : std::atoi(env);
+        return parsed > 0 ? parsed : 10000;
+      }();
       bool ready = false;
-      for (int spin = 0; spin < 4000; ++spin) {
+      for (int spin = 0; spin < pool_spin; ++spin) {
         if (generation.load(std::memory_order_acquire) != seen_gen) {
           ready = true;
           break;
