@@ -7118,11 +7118,12 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
   }
 
   // --- finer levels: refine every surviving candidate -----------------------
-  // SM_LEVEL_ABLATE=2 skips the LEVEL-0 refinement only, to measure whether it is redundant with
-  // the sub-pixel stage that refines every accepted candidate at the same level afterwards.
+  // DEFAULT 2: skip LEVEL-0 discrete refinement. With the GN centroid window at 10
+  // steps the sub-pixel stage absorbs the level-1 pose, so the level-0 window search
+  // is redundant (gates pass); SM_LEVEL_ABLATE=0 restores it for A/B.
   static const int level_zero_ablate = [] {
     const char* env = std::getenv("SM_LEVEL_ABLATE");
-    return env == nullptr ? 0 : std::atoi(env);
+    return env == nullptr ? 2 : std::atoi(env);
   }();
   const auto uniform_level_scale_step = [&](int level) {
     const double r_level = std::max(
