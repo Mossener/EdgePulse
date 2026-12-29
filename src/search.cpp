@@ -7196,6 +7196,24 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
 
   for (int level = top - 1; level >= 0; --level) {
     if (level == 0 && level_zero_ablate == 2) continue;
+    static const double level_pre_prune_ratio = [] {
+      const char* env = std::getenv("SM_LEVEL_PRE_PRUNE_RATIO");
+      const double parsed = env == nullptr ? 0.9 : std::atof(env);
+      return parsed > 0.0 ? parsed : 0.9;
+    }();
+    if (level_pre_prune_ratio > 0.0 && options.num_matches == 1 &&
+        candidates.size() > 1) {
+      double best_in = 0.0;
+      for (const Candidate& c : candidates)
+        best_in = std::max(best_in, c.score);
+      std::vector<Candidate> kept_in;
+      kept_in.reserve(candidates.size());
+      for (const Candidate& c : candidates) {
+        if (c.score >= level_pre_prune_ratio * best_in)
+          kept_in.push_back(c);
+      }
+      if (!kept_in.empty()) candidates.swap(kept_in);
+    }
     const ModelLevel* level_override =
         level == 0 && candidates.size() > 4 &&
                 !model.fast_level0.points.empty()
