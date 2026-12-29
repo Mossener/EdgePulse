@@ -162,7 +162,7 @@ A/B 会话中位 3.4067 ms，verify 3.36–3.43 ms。Phase 4 阶段目标 ≤3.0
 保持相同硬门与 7 对交错 A/B 棘轮；重点转向场景建塔、层级 tile 准备、NMS/polish、
 接受判定评分与粗搜内核本身。
 
-### Phase 4 已接受结果（截至 `418b824`；goal 持续运行）
+### Phase 4 已接受结果（截至 `991023a`；goal 持续运行）
 
 - `d981758`：稀疏角度 5.0→6.0；A/B 7 对 ratio `0.9664`。
 - `35aacf4`：接受前预筛 0.7→1.3×`min_score`（跳过低分候选的 level-0 tile 准备与 criterion
@@ -174,10 +174,16 @@ A/B 会话中位 3.4067 ms，verify 3.36–3.43 ms。Phase 4 阶段目标 ≤3.0
 - `8cd9b9e`：GN 梯度质心窗 4→6 步 + 稀疏角度 7.0→8.0；ratio `0.9408`。
 - `a037b36`：GN 窗 6→8 步 + 稀疏角度 8.0→10.0；ratio `0.9369`。
 - `418b824`：GN 窗 8→10 步 + 稀疏角度 10.0→12.0；ratio `0.9425`。
-- 最新 A/B 7 对：`2.4588 → 2.3174 ms`；verify 单次 `2.4088 ms` PASS；
-  clean 12/12（max_pos 0.063、max_ang 0.081°）、stress30 10/10（max_pos 1.296、max_ang 0.911°）。
+- `c1075ed`：线程池自旋 40000→150000 pauses；ratio `0.9731`。
+- `07d87d6`：默认跳过 level-0 离散精修（由 10 步窗 GN 吸收）；ratio `0.9162`。
+- `991023a`：uniform-scale 默认在 GN 内精修尺度并跳过离散 level scale 搜索；
+  0-hit 回退恢复离散尺度搜索 + 3-DOF GN；ratio `0.9544`。
+- 最新 A/B 7 对：`2.1461 → 2.0482 ms`；verify 单次 `2.0736 ms` PASS；
+  clean 12/12（max_pos 0.098、max_ang 0.057°、max_scale 0.0004）、stress30 召回 10/10
+  （stress 姿态误差 regressed 至 5.29 px / 2.78° / 0.052，该分数不被硬门约束，用于回归跟踪）。
 - 主要被拒：GN 迭代 8→4…7（clean 精度失败）、GN 窗 2/3（精度失败）、GN 窗 12 单独
   （A/B 0.9949）、稀疏角度 7.5/13+（A/B 0.9822 或硬门失败）、NMS/候选/polish 收紧
   （A/B 1.01–1.03 或精度失败）、粗尺度/位置步长降密（硬门失败）、预筛 1.8+（stress 漏检）、
-  批量 acceptance ROI（A/B 1.0102）、polish 三角函数提升（A/B 1.0066）等，均记录在
+  批量 acceptance ROI（A/B 1.0102）、polish 三角函数提升（A/B 1.0066）、level-1 预筛
+  （A/B 1.0069）、GN-scale 下粗尺度网格降密（stress idx7 found=0）等，均记录在
   `bench_history.log`。
