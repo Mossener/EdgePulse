@@ -48,6 +48,17 @@
   - 召回率 100%（Baseline 的极限位姿误差会随噪声/遮挡上升，按项目已有压测方法只把召回作为硬门槛，误差仅记录）。
 - 三个 1920×1080 性能场景的目标位姿同样必须落在对应精度门内（`BENCH_TARGET gate=1`）。
 
+#### 2.2.1 会话内 A/B 棘轮（对抗主机频率漂移）
+
+`verify.ps1` 输出的绝对 `FITNESS_MS` 会随 CPU 频率/热状态在同一台机器上漂移 ±5–10%，
+跨会话直接比较历史数字会误判。因此性能胜出用 `scripts/ab_compare.ps1 -Ref HEAD -Runs 7` 判定：
+
+- 用同一份 `tests/bench_harness.cpp` 与同一编译配置，同时构建 `HEAD`（已接受基线）与当前工作区（候选）；
+- 在同一进程、同一 CPU 亲和性、`SM_THREADS=8` 下交替运行 7 对进程级 benchmark；
+- 两端所有运行都必须 `RESULT=PASS`；候选的 fitness 中位数 ≤ 基线中位数 × 0.98 才接受；
+- 3 对曾把一个真实的 5% 改进误判成 1.0005，因此 7 对是接受判定的最低样本数；
+- `bench_history.log` 同时记录 A/B 的中位数与 ratio；`verify.ps1` 的单次结果仍作为硬门槛与可复现记录。
+
 ### 2.2 性能适应度（Fitness Function）
 
 `SM_THREADS=8`，每个场景 2 次 warmup 后测量（rigid 15 次、scale 9 次、multi 11 次），
@@ -71,11 +82,10 @@
 6. **棘轮判定（Ratchet）**：
    - 编译失败、精度/召回门失败、`BENCH_TARGET` 失败：修正；同一思路连续失败 3 次则
      `git checkout -- src/` 回滚，并把失败原因写入 `bench_history.log`。
-   - 全部通过且 `FITNESS_MS` 相对已接受基线下降 ≥ 2%：提交 `perf: <假设> (<旧> -> <新>)`，
-     更新 `bench_history.log`，推送分支。
-   - 全部通过但提升 < 2% 或变慢：回滚 `src/`，不保留增加复杂度却无收益的修改；记录到 `bench_history.log`。
-   - 噪声处理：若同一版本连续三次测量的 `FITNESS_MS` 极差超过 10%，以三次中位数作为该轮结果，
-     且在提交信息中注明。
+   - 全部通过且 `scripts/ab_compare.ps1 -Ref HEAD -Runs 7` 输出 `AB_RESULT=ACCEPT`
+     （候选 fitness 中位数 ≤ 基线中位数 × 0.98）：提交 `perf: <假设> (<ratio>)`，
+     更新 `bench_history.log`（记录 A/B 的中位数、ratio 与 verify 结果），推送分支。
+   - 全部通过但 A/B `AB_RESULT=REJECT`：回滚 `src/`，不保留增加复杂度却无收益的修改；记录到 `bench_history.log`。
 
 ## 4. 停止条件
 
