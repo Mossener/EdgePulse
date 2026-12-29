@@ -7634,8 +7634,14 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
         final_pose = refine_best(model, scene,
                                  refine_score(model, scene, candidate, 12), 8,
                                  final_scale_hint);
-      else
-        final_pose = refine_best(model, scene, candidate, 8, final_scale_hint);
+      else {
+        static const int gn_iters = [] {
+          const char* env = std::getenv("SM_GN_ITERS");
+          const int parsed = env == nullptr ? 6 : std::atoi(env);
+          return parsed > 0 ? parsed : 6;
+        }();
+        final_pose = refine_best(model, scene, candidate, gn_iters, final_scale_hint);
+      }
       else if (options.sub_pixel == SM_SUBPIXEL_INTERPOLATION)
         final_pose = refine_interpolation(model, scene, candidate, 6);
       if (uniform_scale) {
