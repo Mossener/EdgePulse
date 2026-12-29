@@ -180,13 +180,15 @@ A/B 会话中位 3.4067 ms，verify 3.36–3.43 ms。Phase 4 阶段目标 ≤3.0
   0-hit 回退恢复离散尺度搜索 + 3-DOF GN；ratio `0.9544`。
 - `4fed6f2`：GN-scale 路径下跳过 coarse polish 中的 ±尺度展开（尺度交给 GN）；
   ratio `0.9748`。
-- 最新 A/B 7 对：`2.0016 → 1.9511 ms`；verify 单次 `2.1165 ms` PASS；
-  clean 12/12（max_pos 0.098、max_ang 0.057°、max_scale 0.0008）、stress30 召回 10/10
-  （stress 姿态误差 3.50 px / 1.26° / 0.034，该分数不被硬门约束，用于回归跟踪）。
-- 主要被拒：GN 迭代 8→4…7（clean 精度失败）、GN 窗 2/3（精度失败）、GN 窗 12 单独
-  （A/B 0.9949）、稀疏角度 7.5/13+（A/B 0.9822 或硬门失败）、NMS/候选/polish 收紧
-  （A/B 1.01–1.03 或精度失败）、粗尺度/位置步长降密（硬门失败）、预筛 1.8+（stress 漏检）、
-  批量 acceptance ROI（A/B 1.0102）、polish 三角函数提升（A/B 1.0066）、level-1 预筛
-  （A/B 1.0069 / 1.0056）、GN-scale 下粗尺度网格降密（stress idx7 found=0）、
-  level-1 后 top-2 截断（A/B 0.9952）、默认候选 6→5（A/B 1.0440）等，均记录在
-  `bench_history.log`。
+- `41099c7`：final GN 迭代 8→6（10 步质心窗吸收，gates 通过）；ratio `0.9761`。
+- 最新 A/B 7 对：`1.9876 → 1.9400 ms`；verify 单次 `1.9877 ms` PASS；
+  clean 12/12（max_pos 0.350、max_ang 0.240°、max_scale 0.0040）、stress30 召回 10/10
+  （stress 姿态误差 3.84 px / 1.42° / 0.039，该分数不被硬门约束，用于回归跟踪）。
+- 主要被拒：GN 迭代 8→4…7（旧配置 clean 精度失败；当前宽窗下 6 通过）、GN 窗 2/3（精度失败）、
+  GN 窗 12 单独（A/B 0.9949）、稀疏角度 7.5/13+（A/B 0.9822 或硬门失败）、
+  NMS/候选/polish 收紧（A/B 1.01–1.03 或精度失败）、粗尺度/位置步长降密（硬门失败）、
+  预筛 1.8+（stress 漏检）、批量 acceptance ROI（A/B 1.0102）、polish 三角函数提升（A/B 1.0066）、
+  level-1 预筛（A/B 1.0069 / 1.0056）、GN-scale 下粗尺度网格降密（stress idx7 found=0）、
+  level-1 后 top-2 截断（A/B 0.9952）、默认候选 6→5（A/B 1.0440）、
+  iters6 下更稀疏角度 12.5/13/14（clean/stress 精度失败）、iters6 下 GN 窗 6/8（clean 精度失败）
+  等，均记录在 `bench_history.log`。

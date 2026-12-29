@@ -62,3 +62,6 @@
 2026-12-29T20:34+08:00 | 鈥?| REJECT | 鈥?| 鈥?| 鈥?| 鈥?| Phase4 H37: level-1 prefilter 1.8 in level-0-skip mode; verify PASS (1.9351); AB 7p ref 1.9301 cand 1.9410 ratio 1.0056 REJECT (rolled back)
 2026-12-29T20:37+08:00 | 鈥?| REJECT | 鈥?| 鈥?| 鈥?| 鈥?| Phase4 H38: default candidate budget 6->5 (requested==6 only); verify PASS (1.9863); AB 7p ref 1.9476 cand 2.0333 ratio 1.0440 REJECT (rolled back)
 
+2026-12-29T20:45+08:00 | — | ACCEPT | 1.9400 | 1.390 | 2.401 | 2.353 | Phase4 H39: final GN iterations 8->6 (kSteps=10 window absorbs); verify 1.9877 PASS clean 12/12 (max_pos 0.350, max_ang 0.240, max_scale 0.0040) stress30 recall 10/10; AB 7p ref 1.9876 cand 1.9400 ratio 0.9761
+2026-12-29T20:50+08:00 | — | REJECT | — | — | — | — | Phase4 H40: sparse angle 12.5/13/14 at GN iters 6; clean accuracy fails (idx6 ang 0.514 at 12.5, idx4/9 at 13, stress idx8 at 14); rolled back
+2026-12-29T20:53+08:00 | — | REJECT | — | — | — | — | Phase4 H41: GN centroid steps 6/8 with iters 6 fail clean (steps8 idx6 ang 0.515); steps12 passes gates but no gain; rolled back to constexpr steps=10
