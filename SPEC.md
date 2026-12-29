@@ -122,3 +122,16 @@ Phase 2（当前 goal）：A/B 会话内中位 `FITNESS_MS ≤ 4.2 ms`（相对 
 A/B 会话内中位约 4.94 ms；Phase 2 目标 ≤ 4.2 ms。硬门与 A/B 规则不变，
 新增候选方向：uniform-scale 粗层 4D sweep 削减、候选/NMS/二阶段 polish 自适应、
 场景建塔与分配、SIMD 粗搜内核微优化、层级/亚像素精修冗余剔除。
+
+### Phase 2 已接受结果（commit `21c46d2`）
+
+- `e56e640`：粗搜预旋转点表对非缩放图像模型封顶 112（原 144）；verify PASS；
+  A/B 7 对 ratio `0.9657`。
+- `dfc1bbe`：`refine_field_gn` 在 512–1536 个 point-step 时启用 8 线程分块
+  （移除强制单块分支）；verify PASS；A/B 7 对 ratio `0.8717`。
+- `21c46d2`：粗搜角度稀疏系数默认 2.2，结果为空时自动以 2.0 密度重试；verify PASS；
+  A/B 7 对 ratio `0.9392`；本次 A/B 会话中位 `4.3778 → 4.1117 ms`。
+- 最新 `verify.ps1` 单次 `FITNESS_MS=3.9720`，clean 12/12、stress30 10/10、BENCH_TARGET 全过。
+- Phase 2 被拒：候选 6→5（A/B 1.0127）、粗尺度步长+密度回退（A/B 0.9802/0.9937）、
+  scale prerot 96+回退（A/B 0.9872）、GN 迭代 8→6（精度失败）、SWEEP_DEPTH/稀疏角度直接放宽
+  （精度失败，后由 21c46d2 的 0-hit 回退解决）等，均记录在 `bench_history.log`。
