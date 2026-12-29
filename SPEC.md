@@ -178,12 +178,15 @@ A/B 会话中位 3.4067 ms，verify 3.36–3.43 ms。Phase 4 阶段目标 ≤3.0
 - `07d87d6`：默认跳过 level-0 离散精修（由 10 步窗 GN 吸收）；ratio `0.9162`。
 - `991023a`：uniform-scale 默认在 GN 内精修尺度并跳过离散 level scale 搜索；
   0-hit 回退恢复离散尺度搜索 + 3-DOF GN；ratio `0.9544`。
-- 最新 A/B 7 对：`2.1461 → 2.0482 ms`；verify 单次 `2.0736 ms` PASS；
-  clean 12/12（max_pos 0.098、max_ang 0.057°、max_scale 0.0004）、stress30 召回 10/10
-  （stress 姿态误差 regressed 至 5.29 px / 2.78° / 0.052，该分数不被硬门约束，用于回归跟踪）。
+- `4fed6f2`：GN-scale 路径下跳过 coarse polish 中的 ±尺度展开（尺度交给 GN）；
+  ratio `0.9748`。
+- 最新 A/B 7 对：`2.0016 → 1.9511 ms`；verify 单次 `2.1165 ms` PASS；
+  clean 12/12（max_pos 0.098、max_ang 0.057°、max_scale 0.0008）、stress30 召回 10/10
+  （stress 姿态误差 3.50 px / 1.26° / 0.034，该分数不被硬门约束，用于回归跟踪）。
 - 主要被拒：GN 迭代 8→4…7（clean 精度失败）、GN 窗 2/3（精度失败）、GN 窗 12 单独
   （A/B 0.9949）、稀疏角度 7.5/13+（A/B 0.9822 或硬门失败）、NMS/候选/polish 收紧
   （A/B 1.01–1.03 或精度失败）、粗尺度/位置步长降密（硬门失败）、预筛 1.8+（stress 漏检）、
   批量 acceptance ROI（A/B 1.0102）、polish 三角函数提升（A/B 1.0066）、level-1 预筛
-  （A/B 1.0069）、GN-scale 下粗尺度网格降密（stress idx7 found=0）等，均记录在
+  （A/B 1.0069 / 1.0056）、GN-scale 下粗尺度网格降密（stress idx7 found=0）、
+  level-1 后 top-2 截断（A/B 0.9952）、默认候选 6→5（A/B 1.0440）等，均记录在
   `bench_history.log`。
