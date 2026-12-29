@@ -14,3 +14,5 @@
 2026-12-29T12:28+08:00 | — | REJECT | — | — | — | — | H7: SM_GREEDY_MULT=0.98 interleaved A/B slower (5.59 vs 5.09); SM_PRESCREEN=0 / ENERGY 8k-20k / NMS 1.5 / nearest-level 3: no >=2% repeatable gain
 2026-12-29T12:30+08:00 | — | REJECT | — | — | — | — | H8: sub-pixel GN iterations 8->6 -> accuracy FAIL; SM_LEVEL_ABLATE=2 -> clean 75%, stress30 90% FAIL; SM_REFINE=auto/score+nn much slower
 2026-12-29T12:32+08:00 | fa1ebe8 | ACTIVE | 5.4256 | 4.154 | 7.309 | 5.260 | goal target 5.0 ms not reached; 2 accepted rounds, ratchet preserved, branch pushed
+2026-12-29T12:45+08:00 | 520c964 | ACCEPT | — | — | — | — | H9: coarse nearest sampling starts at level 1 instead of 2; AB 7 pairs ref 5.6756 cand 5.3793 ratio 0.9478 (5.2% faster); verify clean 12/12 stress30 10/10, n=3 median 5.6397 (absolute drift); AB referee added in a8a0528
+2026-12-29T12:47+08:00 | a8a0528 | REFEREE | — | — | — | — | add scripts/ab_compare.ps1 (7 interleaved pairs, ratio <= 0.98, both gates PASS); SPEC ratchet now uses AB_RESULT
