@@ -668,7 +668,7 @@ Candidate refine_candidate(const ShapeModel& model, const ScenePyramid& scene,
   (void)min_score;
   static const bool level_nearest = [] {
     const char* env = std::getenv("SM_LEVEL_NEAREST");
-    return env != nullptr && std::atoi(env) != 0;
+    return env == nullptr || std::atoi(env) != 0;
   }();
   const double step = static_cast<double>(1 << level);
   Candidate best = seed;
