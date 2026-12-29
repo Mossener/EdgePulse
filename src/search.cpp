@@ -7030,8 +7030,12 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
                    angle <= candidate.angle + coarse_pass_angle_units * angle_step;
                    angle += angle_step) {
                 const double cos_a = std::cos(angle), sin_a = std::sin(angle);
-                const int scale_lo = uniform_scale ? -1 : 0;
-                const int scale_hi = uniform_scale ? 1 : 0;
+                static const bool polish_scales = [] {
+                  const char* env = std::getenv("SM_POLISH_SCALES");
+                  return env != nullptr && std::atoi(env) != 0;
+                }();
+                const int scale_lo = (uniform_scale && polish_scales) ? -1 : 0;
+                const int scale_hi = (uniform_scale && polish_scales) ? 1 : 0;
                 for (int si = scale_lo; si <= scale_hi; ++si) {
                   const double rsc = uniform_scale
                       ? std::clamp(candidate.row_scale + si * 0.5 * coarse_scale_step,
