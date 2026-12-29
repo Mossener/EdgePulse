@@ -5662,8 +5662,8 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
     // F = 4 additionally loses candidates at 45 deg.
     static const double sparse_angle_default = [] {
       const char* env = std::getenv("SM_SPARSE_ANGLE");
-      const double parsed = env == nullptr ? 5.0 : std::atof(env);
-      return parsed >= 1.0 ? parsed : 5.0;
+      const double parsed = env == nullptr ? 6.0 : std::atof(env);
+      return parsed >= 1.0 ? parsed : 6.0;
     }();
     const double sparse_angle_factor =
         options.dense_sweep_angles
