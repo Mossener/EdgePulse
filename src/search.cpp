@@ -7484,9 +7484,14 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
       }
     }
     if (duplicate) continue;
+    static const double accept_prefilter = [] {
+      const char* env = std::getenv("SM_ACCEPT_PREFILTER");
+      const double parsed = env == nullptr ? 1.3 : std::atof(env);
+      return parsed > 0.0 ? parsed : 1.3;
+    }();
     if (accept_under_criterion && !soft_crit_check && !eval_crit_check &&
         level_zero_ablate != 2 &&
-        candidate.score + 1e-4 < 0.7 * options.min_score) {
+        candidate.score + 1e-4 < accept_prefilter * options.min_score) {
       continue;
     }
     if (accept_under_criterion &&
