@@ -91,7 +91,9 @@
 
 Phase 1（已达成，history 见第 6 节）：`FITNESS_MS ≤ 5.0 ms`。
 
-Phase 2（当前 goal）：A/B 会话内中位 `FITNESS_MS ≤ 4.2 ms`（相对 Phase 1 结束约 4.94 ms 再降约 15%），
+Phase 2（已达成，history 见第 7 节）：A/B 会话内中位 `FITNESS_MS ≤ 4.2 ms`。
+
+Phase 3（当前 goal）：A/B 会话内中位 `FITNESS_MS ≤ 3.5 ms`（相对 Phase 2 结束约 4.11 ms 再降约 15%），
 且所有精度/召回门保持通过；或完成 15 轮被接受的有效优化，且连续 3 轮没有 ≥2% 的可接受提升。
 
 结束时输出最终优化报告，列出保留与丢弃的每一轮，并确保独立分支已推送到 `origin`。
@@ -135,3 +137,9 @@ A/B 会话内中位约 4.94 ms；Phase 2 目标 ≤ 4.2 ms。硬门与 A/B 规�
 - Phase 2 被拒：候选 6→5（A/B 1.0127）、粗尺度步长+密度回退（A/B 0.9802/0.9937）、
   scale prerot 96+回退（A/B 0.9872）、GN 迭代 8→6（精度失败）、SWEEP_DEPTH/稀疏角度直接放宽
   （精度失败，后由 21c46d2 的 0-hit 回退解决）等，均记录在 `bench_history.log`。
+
+## 8. Phase 3 起点（2026-12-29，commit `0ebd7fb`）
+
+Phase 2 结束后已接受：粗搜 prerot 点表封顶 112（`e56e640`）、`refine_field_gn` 512–1536 步
+并行分块（`dfc1bbe`）、稀疏角度 2.2 + 0-hit 2.0 回退（`21c46d2`）。A/B 会话中位约 4.11 ms，
+最新 verify 3.89–4.28 ms。Phase 3 目标 ≤ 3.5 ms；保持相同硬门与 7 对交错 A/B 棘轮。
