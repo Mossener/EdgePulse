@@ -89,8 +89,10 @@
 
 ## 4. 停止条件
 
-目标 `FITNESS_MS ≤ 5.0 ms`（相对 6.36 ms 基线提升约 21%），且所有精度/召回门保持通过；或
-- 完成 15 轮被接受的有效优化，且连续 3 轮没有 ≥2% 的可接受提升。
+Phase 1（已达成，history 见第 6 节）：`FITNESS_MS ≤ 5.0 ms`。
+
+Phase 2（当前 goal）：A/B 会话内中位 `FITNESS_MS ≤ 4.2 ms`（相对 Phase 1 结束约 4.94 ms 再降约 15%），
+且所有精度/召回门保持通过；或完成 15 轮被接受的有效优化，且连续 3 轮没有 ≥2% 的可接受提升。
 
 结束时输出最终优化报告，列出保留与丢弃的每一轮，并确保独立分支已推送到 `origin`。
 
@@ -101,7 +103,7 @@
 `rigid1080=4.405 ms`，`scale1080=9.661 ms`，`multi1080=6.047 ms`）。clean 12/12，stress30 10/10。
 更早的 9.30 ms 记录因未绑定 CPU、批次抖动大而作废，仅保留在 bench_history.log 中。
 
-## 6. 目标达成结果（2026-12-29，commit `bfab135`）
+## 6. Phase 1 目标达成结果（2026-12-29，commit `bfab135`）
 
 - H1 `2074d82`：每层候选数 24→16，verify 中位 6.3608→5.8123 ms（-8.6%）。
 - H2 `fa1ebe8`：每层候选数 16→8，verify 中位 5.8123→5.4256 ms（-6.7%，累计 -14.7%）。
@@ -113,3 +115,10 @@
 - 所有保留轮次 `verify.ps1` 均 `RESULT=PASS`：clean 12/12、stress30 10/10、BENCH_TARGET 全部通过。
 - 被拒假设（候选=4/6 旧 A/B、NMS 上限、粗层角度/尺度步长、SWEEP_DEPTH、贪心系数、
   子像素 GN 迭代、`SM_REFINE=auto/score+nn` 等）均记录在 `bench_history.log`。
+
+## 7. Phase 2 起点（2026-12-29，commit `cdb438d`）
+
+从 `bfab135` 的已接受状态（候选/层=6、候选精修最近邻、粗层 nearest 起点 level 1）继续。
+A/B 会话内中位约 4.94 ms；Phase 2 目标 ≤ 4.2 ms。硬门与 A/B 规则不变，
+新增候选方向：uniform-scale 粗层 4D sweep 削减、候选/NMS/二阶段 polish 自适应、
+场景建塔与分配、SIMD 粗搜内核微优化、层级/亚像素精修冗余剔除。
