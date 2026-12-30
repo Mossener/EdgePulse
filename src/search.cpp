@@ -1050,11 +1050,18 @@ Candidate refine_field_gn(const ShapeModel& model, const ScenePyramid& scene, co
       return static_cast<size_t>(parsed > 0 ? parsed : 1);
     }();
     const size_t round_stride = (iteration + 1 < iterations) ? field_stride : 1;
-    const size_t effective_round_stride =
+    static const size_t gn_final_stride = [] {
+      const char* env = std::getenv("SM_GN_FINAL_STRIDE");
+      const int parsed = env == nullptr ? 2 : std::atoi(env);
+      return parsed > 0 ? static_cast<size_t>(parsed) : size_t{2};
+    }();
+    size_t effective_round_stride =
         field_stride == 1 && level.points.size() > 640 &&
                 iteration + 1 < iterations
             ? std::max<size_t>(1, level.points.size() / 512)
             : round_stride;
+    if (iteration + 1 == iterations && gn_final_stride > 1)
+      effective_round_stride = gn_final_stride;
     const size_t total_steps =
         (level.points.size() + effective_round_stride - 1) /
         effective_round_stride;
