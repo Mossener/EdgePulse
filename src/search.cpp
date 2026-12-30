@@ -1067,9 +1067,14 @@ Candidate refine_field_gn(const ShapeModel& model, const ScenePyramid& scene, co
         effective_round_stride;
 
     const int n_threads = worker_threads();
+    static const int gn_chunk_cap = [] {
+      const char* env = std::getenv("SM_GN_CHUNK_CAP");
+      const int parsed = env == nullptr ? 6 : std::atoi(env);
+      return parsed > 0 ? parsed : 6;
+    }();
     const int n_chunks =
         (total_steps >= 512 && n_threads > 1)
-            ? std::min(kMaxGnChunks, std::min(n_threads, static_cast<int>(total_steps)))
+            ? std::min(gn_chunk_cap, std::min(kMaxGnChunks, std::min(n_threads, static_cast<int>(total_steps))))
             : 1;
     const int step_per_chunk =
         (static_cast<int>(total_steps) + n_chunks - 1) / n_chunks;
