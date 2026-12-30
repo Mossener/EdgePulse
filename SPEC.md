@@ -162,7 +162,7 @@ A/B 会话中位 3.4067 ms，verify 3.36–3.43 ms。Phase 4 阶段目标 ≤3.0
 保持相同硬门与 7 对交错 A/B 棘轮；重点转向场景建塔、层级 tile 准备、NMS/polish、
 接受判定评分与粗搜内核本身。
 
-### Phase 4 已接受结果（截至 `5d6c23f`；goal 持续运行，round 14 无新接受）
+### Phase 4 已接受结果（截至 `1cd5c31`；goal 持续运行）
 
 - `d981758`：稀疏角度 5.0→6.0；A/B 7 对 ratio `0.9664`。
 - `35aacf4`：接受前预筛 0.7→1.3×`min_score`（跳过低分候选的 level-0 tile 准备与 criterion
@@ -199,8 +199,9 @@ A/B 会话中位 3.4067 ms，verify 3.36–3.43 ms。Phase 4 阶段目标 ≤3.0
 - `fb5b664`：GN 鲁棒阈值 `kMadSigma` 2.965→2.0；ratio `0.9737`。
 - `2b71d32`：多目标粗搜 cluster survivor 上限 160→64（`SM_COARSE_CLUSTER_CAP`）；ratio `0.9534`。
 - `5d6c23f`：GN worker chunk 上限 16→6（`SM_GN_CHUNK_CAP`）；ratio `0.9706`。
-- 最新 A/B 7 对：`1.3360 → 1.2967 ms`；verify 单次 `1.1193 ms` PASS；
-  （最新 HEAD 复验 `FITNESS_MS=1.0046`、`RESULT=PASS`，clean 12/12、stress30 10/10 不变）
+- `1cd5c31`：polish 角度 cos/sin 每个候选预计算一次表（原来每个 (row,column,angle) 都重算，值按位相同）；ratio `0.9521`。
+- 最新 A/B 7 对：`1.3385 → 1.2744 ms`；verify 单次 `1.3372 ms` PASS；
+  （最新 HEAD 复验 `FITNESS_MS=1.4048`、`RESULT=PASS`，clean 12/12、stress30 10/10 不变）
   clean 12/12（max_pos 0.369、max_ang 0.258°、max_scale 0.0045）、stress30 召回 10/10
   （stress 姿态误差 3.77 px / 1.57° / 0.056，该分数不被硬门约束，用于回归跟踪）。
 - 主要被拒：GN 迭代 8→4…7（旧配置 clean 精度失败；当前宽窗下 6 通过）、GN 窗 2/3（精度失败）、
@@ -226,5 +227,7 @@ A/B 会话中位 3.4067 ms，verify 3.36–3.43 ms。Phase 4 阶段目标 ≤3.0
   accept prefilter 1.8（A/B 1.0309）、level pre-prune 0.85 复测（A/B 1.0044）、
   GN chunk cap 5/7（单次变慢）、GN 中间 stride divisor 512→384（A/B 0.9900）、
   均匀粗尺度网格 count=4（A/B 0.9811，差 0.0011）、level 0/1 全并行 final refine（单次无收益）、
-  lazy 字段扩展到 level≥2（挂起超时，已回滚）
+  lazy 字段扩展到 level≥2（挂起超时，已回滚）、粗搜 sweep grain 1/2/8（交错 3 对 grain1 更慢）、
+  粗 NMS 半径 1.0（A/B 1.0709）、均匀粗尺度 count 5/6（硬门失败）、refine pos 0.95/1.05（硬门失败）、
+  transition 3x3 trig 表（A/B 1.0083）
   等，均记录在 `bench_history.log`。
