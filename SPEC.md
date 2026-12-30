@@ -162,7 +162,7 @@ A/B 会话中位 3.4067 ms，verify 3.36–3.43 ms。Phase 4 阶段目标 ≤3.0
 保持相同硬门与 7 对交错 A/B 棘轮；重点转向场景建塔、层级 tile 准备、NMS/polish、
 接受判定评分与粗搜内核本身。
 
-### Phase 4 已接受结果（截至 `2b71d32`；goal 持续运行）
+### Phase 4 已接受结果（截至 `5d6c23f`；goal 持续运行）
 
 - `d981758`：稀疏角度 5.0→6.0；A/B 7 对 ratio `0.9664`。
 - `35aacf4`：接受前预筛 0.7→1.3×`min_score`（跳过低分候选的 level-0 tile 准备与 criterion
@@ -198,7 +198,9 @@ A/B 会话中位 3.4067 ms，verify 3.36–3.43 ms。Phase 4 阶段目标 ≤3.0
 - `1cdce5a`：GN 末次迭代 stride 2→6；ratio `0.9726`。
 - `fb5b664`：GN 鲁棒阈值 `kMadSigma` 2.965→2.0；ratio `0.9737`。
 - `2b71d32`：多目标粗搜 cluster survivor 上限 160→64（`SM_COARSE_CLUSTER_CAP`）；ratio `0.9534`。
-- 最新 A/B 7 对：`1.2095 → 1.1531 ms`；verify 单次 `1.1407 ms` PASS；
+- `5d6c23f`：GN worker chunk 上限 16→6（`SM_GN_CHUNK_CAP`）；ratio `0.9706`。
+- 最新 A/B 7 对：`1.3360 → 1.2967 ms`；verify 单次 `1.1193 ms` PASS；
+  （最新 HEAD 复验 `FITNESS_MS=1.0046`、`RESULT=PASS`，clean 12/12、stress30 10/10 不变）
   clean 12/12（max_pos 0.369、max_ang 0.258°、max_scale 0.0045）、stress30 召回 10/10
   （stress 姿态误差 3.77 px / 1.57° / 0.056，该分数不被硬门约束，用于回归跟踪）。
 - 主要被拒：GN 迭代 8→4…7（旧配置 clean 精度失败；当前宽窗下 6 通过）、GN 窗 2/3（精度失败）、
@@ -220,5 +222,7 @@ A/B 会话中位 3.4067 ms，verify 3.36–3.43 ms。Phase 4 阶段目标 ≤3.0
   coarse pass units 3-5 / pass angle 2.0-3.5（硬门失败）、GN centroid 窗 9×0.625px
   （A/B 0.9852）、GN 末次 stride 8/12/16（单次变慢）、polish skip 0.902（A/B 1.0167）、
   粗搜 block 候选上限 1-3（stress 掉召回）、level 预裁剪 0.85（A/B 1.0134）、
-  multi cluster cap 48（A/B 1.0324）
+  multi cluster cap 48（A/B 1.0324）、sparse angle 9（A/B 1.1043）、
+  accept prefilter 1.8（A/B 1.0309）、level pre-prune 0.85 复测（A/B 1.0044）、
+  GN chunk cap 5/7（单次变慢）
   等，均记录在 `bench_history.log`。
