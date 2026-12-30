@@ -5424,8 +5424,13 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
   const bool multi_cluster_quota =
       (candidates_cap == 0 && options.num_matches != 1 && overlap_radius > 24.0);
   const double cluster_quota_rad = multi_cluster_quota ? overlap_radius : 0.0;
+  static const size_t coarse_cluster_cap_override = [] {
+    const char* env = std::getenv("SM_COARSE_CLUSTER_CAP");
+    const int parsed = env == nullptr ? 64 : std::atoi(env);
+    return parsed > 0 ? static_cast<size_t>(parsed) : size_t{64};
+  }();
   const size_t coarse_cluster_cap =
-      multi_cluster_quota ? static_cast<size_t>(std::max(160, level_candidates)) : 0;
+      multi_cluster_quota ? std::max<size_t>(coarse_cluster_cap_override, static_cast<size_t>(level_candidates)) : 0;
   const size_t level_cluster_cap =
       multi_cluster_quota ? static_cast<size_t>(std::max(48, level_candidates)) : 0;
 
