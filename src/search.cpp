@@ -7213,6 +7213,32 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
           kept_in.push_back(c);
       }
       if (!kept_in.empty()) candidates.swap(kept_in);
+    } else if (level_pre_prune_ratio > 0.0 && options.num_matches > 1 &&
+               candidates.size() > 1) {
+      double best_in = 0.0;
+      for (const Candidate& c : candidates)
+        best_in = std::max(best_in, c.score);
+      const size_t min_keep = std::min(
+          candidates.size(), static_cast<size_t>(options.num_matches) + 2);
+      std::vector<Candidate> kept_in, dropped;
+      kept_in.reserve(candidates.size());
+      dropped.reserve(candidates.size());
+      for (const Candidate& c : candidates) {
+        if (c.score >= level_pre_prune_ratio * best_in)
+          kept_in.push_back(c);
+        else
+          dropped.push_back(c);
+      }
+      if (kept_in.size() < min_keep) {
+        std::sort(dropped.begin(), dropped.end(),
+                  [](const Candidate& a, const Candidate& b) {
+                    return a.score > b.score;
+                  });
+        const size_t need = min_keep - kept_in.size();
+        for (size_t i = 0; i < need && i < dropped.size(); ++i)
+          kept_in.push_back(dropped[i]);
+      }
+      if (!kept_in.empty()) candidates.swap(kept_in);
     }
     const ModelLevel* level_override =
         level == 0 && candidates.size() > 4 &&
