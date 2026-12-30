@@ -7082,14 +7082,24 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
             best.score = score_at_aniso(
                 model, scene, top, std::cos(best.angle), std::sin(best.angle),
                 best.row_scale, best.col_scale, best.row, best.column, 0.0);
+          struct PolishAng {
+            double angle;
+            double cos_a;
+            double sin_a;
+          };
+          std::vector<PolishAng> polish_angles;
+          for (double angle = candidate.angle - coarse_pass_angle_units * angle_step;
+               angle <= candidate.angle + coarse_pass_angle_units * angle_step;
+               angle += angle_step) {
+            polish_angles.push_back({angle, std::cos(angle), std::sin(angle)});
+          }
           for (double row = candidate.row - coarse_pass_units * step;
                row <= candidate.row + coarse_pass_units * step; row += step) {
             for (double column = candidate.column - coarse_pass_units * step;
                  column <= candidate.column + coarse_pass_units * step; column += step) {
-              for (double angle = candidate.angle - coarse_pass_angle_units * angle_step;
-                   angle <= candidate.angle + coarse_pass_angle_units * angle_step;
-                   angle += angle_step) {
-                const double cos_a = std::cos(angle), sin_a = std::sin(angle);
+              for (const PolishAng& pa : polish_angles) {
+                const double angle = pa.angle;
+                const double cos_a = pa.cos_a, sin_a = pa.sin_a;
                 static const bool polish_scales = [] {
                   const char* env = std::getenv("SM_POLISH_SCALES");
                   return env != nullptr && std::atoi(env) != 0;
