@@ -138,11 +138,7 @@ A/B 会话内中位约 4.94 ms；Phase 2 目标 ≤ 4.2 ms。硬门与 A/B 规�
 - 最新 `verify.ps1` 单次 `FITNESS_MS=3.9720`，clean 12/12、stress30 10/10、BENCH_TARGET 全过。
 - Phase 2 被拒：候选 6→5（A/B 1.0127）、粗尺度步长+密度回退（A/B 0.9802/0.9937）、
   scale prerot 96+回退（A/B 0.9872）、GN 迭代 8→6（精度失败）、SWEEP_DEPTH/稀疏角度直接放宽
-  （精度失败，后由 21c46d2 的 0-hit 回退解决）  sweep greedy early-exit 0.7（A/B 0.9899）、GN field stride 2（A/B 1.0053）、
-  GN stride divisor 384（单次通过未 A/B）、centroid 窗 11×0.5px/17×0.30px 单次无收益、
-  coarse NMS keep 乘数 2/3/5（单次无稳定收益）、nearest level 3/4（4 漏检）、
-  coarse pass units 3-5 / pass angle 2.0-3.5（硬门失败）
-  等，均记录在 `bench_history.log`。
+  （精度失败，后由 21c46d2 的 0-hit 回退解决）等，均记录在 `bench_history.log`。
 
 ## 8. Phase 3 起点（2026-12-29，commit `0ebd7fb`）
 
@@ -213,5 +209,9 @@ A/B 会话中位 3.4067 ms，verify 3.36–3.43 ms。Phase 4 阶段目标 ≤3.0
   prerot 点表 96/88/80/64（硬门失败）、多目标 pre-prune extra 2→1（A/B 1.0655）、
   auto angle-step radius scale 1.0→0.5（A/B 1.0187）、GN 收敛阈值含尺度项（A/B 1.0191）、
   int8 early-exit 16→8 点（A/B 1.0000）、polish top-K=8 叠加（A/B 0.9844，K=2 stress 掉召回）、
-  粗尺度上限 0.15/0.20（stress idx7 漏检）、粗搜候选上限 top-96（A/B 0.9843）
+  粗尺度上限 0.15/0.20（stress idx7 漏检）、粗搜候选上限 top-96（A/B 0.9843）、
+  sweep greedy early-exit 0.7（A/B 0.9899）、GN field stride 2（A/B 1.0053）、
+  GN stride divisor 384（单次通过未 A/B）、centroid 窗 11×0.5px/17×0.30px 单次无收益、
+  coarse NMS keep 乘数 2/3/5（单次无稳定收益）、nearest level 3/4（4 漏检）、
+  coarse pass units 3-5 / pass angle 2.0-3.5（硬门失败）
   等，均记录在 `bench_history.log`。
