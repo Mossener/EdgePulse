@@ -162,7 +162,7 @@ A/B 会话中位 3.4067 ms，verify 3.36–3.43 ms。Phase 4 阶段目标 ≤3.0
 保持相同硬门与 7 对交错 A/B 棘轮；重点转向场景建塔、层级 tile 准备、NMS/polish、
 接受判定评分与粗搜内核本身。
 
-### Phase 4 已接受结果（截至 `461a150`；goal 持续运行）
+### Phase 4 已接受结果（截至 `fb5b664`；goal 持续运行）
 
 - `d981758`：稀疏角度 5.0→6.0；A/B 7 对 ratio `0.9664`。
 - `35aacf4`：接受前预筛 0.7→1.3×`min_score`（跳过低分候选的 level-0 tile 准备与 criterion
@@ -194,9 +194,12 @@ A/B 会话中位 3.4067 ms，verify 3.36–3.43 ms。Phase 4 阶段目标 ≤3.0
 - `7565898`：粗搜候选截断上限收紧 top-256 → top-128；ratio `0.9392`。
 - `461a150`：默认关闭粗搜 prescreen（`SM_PRESCREEN_ENERGY` 默认 5000→0，跳过 SAT 构建
   与区域预检）；ratio `0.9397`。
-- 最新 A/B 7 对：`1.5212 → 1.4294 ms`；verify 单次 `1.2139 ms` PASS；
-  clean 12/12（max_pos 0.350、max_ang 0.240°、max_scale 0.0040）、stress30 召回 10/10
-  （stress 姿态误差 3.84 px / 1.42° / 0.039，该分数不被硬门约束，用于回归跟踪）。
+- `226592f`：GN 最后一次迭代模型点采样 stride 2（`SM_GN_FINAL_STRIDE`）；ratio `0.9439`。
+- `1cdce5a`：GN 末次迭代 stride 2→6；ratio `0.9726`。
+- `fb5b664`：GN 鲁棒阈值 `kMadSigma` 2.965→2.0；ratio `0.9737`。
+- 最新 A/B 7 对：`1.3073 → 1.2729 ms`；verify 单次 `1.2228 ms` PASS；
+  clean 12/12（max_pos 0.369、max_ang 0.258°、max_scale 0.0045）、stress30 召回 10/10
+  （stress 姿态误差 3.77 px / 1.57° / 0.056，该分数不被硬门约束，用于回归跟踪）。
 - 主要被拒：GN 迭代 8→4…7（旧配置 clean 精度失败；当前宽窗下 6 通过）、GN 窗 2/3（精度失败）、
   GN 窗 12 单独（A/B 0.9949）、稀疏角度 7.5/13+（A/B 0.9822 或硬门失败）、
   NMS/候选/polish 收紧（A/B 1.01–1.03 或精度失败）、粗尺度/位置步长降密（硬门失败）、
@@ -213,5 +216,6 @@ A/B 会话中位 3.4067 ms，verify 3.36–3.43 ms。Phase 4 阶段目标 ≤3.0
   sweep greedy early-exit 0.7（A/B 0.9899）、GN field stride 2（A/B 1.0053）、
   GN stride divisor 384（单次通过未 A/B）、centroid 窗 11×0.5px/17×0.30px 单次无收益、
   coarse NMS keep 乘数 2/3/5（单次无稳定收益）、nearest level 3/4（4 漏检）、
-  coarse pass units 3-5 / pass angle 2.0-3.5（硬门失败）
+  coarse pass units 3-5 / pass angle 2.0-3.5（硬门失败）、GN centroid 窗 9×0.625px
+  （A/B 0.9852）、GN 末次 stride 8/12/16（单次变慢）
   等，均记录在 `bench_history.log`。
