@@ -5693,7 +5693,7 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
       const char* block = std::getenv("SM_PRESCREEN");
       if (block != nullptr && std::atoi(block) <= 0) return false;
       const char* energy = std::getenv("SM_PRESCREEN_ENERGY");
-      return (energy == nullptr ? 5000.0 : std::atof(energy)) > 0.0;
+      return (energy == nullptr ? 0.0 : std::atof(energy)) > 0.0;
     }();
     clock.lap(&clock.coarse_presat);
     const double sparse_angle_step = angle_step * sparse_angle_factor;
