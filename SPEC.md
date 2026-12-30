@@ -138,7 +138,11 @@ A/B 会话内中位约 4.94 ms；Phase 2 目标 ≤ 4.2 ms。硬门与 A/B 规�
 - 最新 `verify.ps1` 单次 `FITNESS_MS=3.9720`，clean 12/12、stress30 10/10、BENCH_TARGET 全过。
 - Phase 2 被拒：候选 6→5（A/B 1.0127）、粗尺度步长+密度回退（A/B 0.9802/0.9937）、
   scale prerot 96+回退（A/B 0.9872）、GN 迭代 8→6（精度失败）、SWEEP_DEPTH/稀疏角度直接放宽
-  （精度失败，后由 21c46d2 的 0-hit 回退解决）等，均记录在 `bench_history.log`。
+  （精度失败，后由 21c46d2 的 0-hit 回退解决）  sweep greedy early-exit 0.7（A/B 0.9899）、GN field stride 2（A/B 1.0053）、
+  GN stride divisor 384（单次通过未 A/B）、centroid 窗 11×0.5px/17×0.30px 单次无收益、
+  coarse NMS keep 乘数 2/3/5（单次无稳定收益）、nearest level 3/4（4 漏检）、
+  coarse pass units 3-5 / pass angle 2.0-3.5（硬门失败）
+  等，均记录在 `bench_history.log`。
 
 ## 8. Phase 3 起点（2026-12-29，commit `0ebd7fb`）
 
@@ -162,7 +166,7 @@ A/B 会话中位 3.4067 ms，verify 3.36–3.43 ms。Phase 4 阶段目标 ≤3.0
 保持相同硬门与 7 对交错 A/B 棘轮；重点转向场景建塔、层级 tile 准备、NMS/polish、
 接受判定评分与粗搜内核本身。
 
-### Phase 4 已接受结果（截至 `7565898`；goal 持续运行）
+### Phase 4 已接受结果（截至 `461a150`；goal 持续运行）
 
 - `d981758`：稀疏角度 5.0→6.0；A/B 7 对 ratio `0.9664`。
 - `35aacf4`：接受前预筛 0.7→1.3×`min_score`（跳过低分候选的 level-0 tile 准备与 criterion
@@ -192,7 +196,9 @@ A/B 会话中位 3.4067 ms，verify 3.36–3.43 ms。Phase 4 阶段目标 ≤3.0
 - `2fd98ef`：粗搜候选在 coarse NMS/rescore 前截断到 top-256（`nth_element`）；
   ratio `0.8859`。
 - `7565898`：粗搜候选截断上限收紧 top-256 → top-128；ratio `0.9392`。
-- 最新 A/B 7 对：`1.4647 → 1.3756 ms`；verify 单次 `1.2340 ms` PASS；
+- `461a150`：默认关闭粗搜 prescreen（`SM_PRESCREEN_ENERGY` 默认 5000→0，跳过 SAT 构建
+  与区域预检）；ratio `0.9397`。
+- 最新 A/B 7 对：`1.5212 → 1.4294 ms`；verify 单次 `1.2139 ms` PASS；
   clean 12/12（max_pos 0.350、max_ang 0.240°、max_scale 0.0040）、stress30 召回 10/10
   （stress 姿态误差 3.84 px / 1.42° / 0.039，该分数不被硬门约束，用于回归跟踪）。
 - 主要被拒：GN 迭代 8→4…7（旧配置 clean 精度失败；当前宽窗下 6 通过）、GN 窗 2/3（精度失败）、
