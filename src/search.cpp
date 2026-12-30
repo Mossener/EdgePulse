@@ -6988,6 +6988,20 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
         candidates.resize(keep_top);
       }
     }
+    static const size_t coarse_nms_topk = [] {
+      const char* env = std::getenv("SM_COARSE_NMS_TOPK");
+      const int parsed = env == nullptr ? 256 : std::atoi(env);
+      return parsed > 0 ? static_cast<size_t>(parsed) : size_t{256};
+    }();
+    if (coarse_nms_topk > 0 && candidates.size() > coarse_nms_topk) {
+      std::nth_element(candidates.begin(),
+                       candidates.begin() + static_cast<ptrdiff_t>(coarse_nms_topk),
+                       candidates.end(),
+                       [](const Candidate& lhs, const Candidate& rhs) {
+                         return lhs.score > rhs.score;
+                       });
+      candidates.resize(coarse_nms_topk);
+    }
     if (coarse_nms > 0.0)
       suppress(candidates, coarse_nms * sparse_step, sparse_angle_step,
                static_cast<size_t>(level_candidates) *
