@@ -1056,13 +1056,17 @@ Candidate refine_field_gn(const ShapeModel& model, const ScenePyramid& scene, co
         effective_round_stride;
 
     const int n_threads = worker_threads();
+    static const int gn_chunk_cap = [] {
+      const char* env = std::getenv("SM_GN_CHUNK_CAP");
+      const int parsed = env == nullptr ? 6 : std::atoi(env);
+      return parsed > 0 ? parsed : 6;
+    }();
     const int n_chunks =
-        field_stride == 1 &&
-                level.points.size() > 640 && total_steps <= 1536
-            ? 1
-            : ((total_steps >= 512 && n_threads > 1)
-                   ? std::min(kMaxGnChunks, std::min(n_threads, static_cast<int>(total_steps)))
-                   : 1);
+        (total_steps >= 512 && n_threads > 1)
+            ? std::min(gn_chunk_cap,
+                       std::min(kMaxGnChunks,
+                                std::min(n_threads, static_cast<int>(total_steps))))
+            : 1;
     const int step_per_chunk =
         (static_cast<int>(total_steps) + n_chunks - 1) / n_chunks;
     std::vector<Obs>* c_obs_arr = chunk_obs;
@@ -5950,8 +5954,19 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
       const bool small_local_lv1 =
           model.from_contour && ignores_local_polarity(model) &&
           sweep_level == 1 && lv0_min_dim < 140;
-      if ((uniform_scale || aniso) && prerot_pts > 112)
-        prerot_pts = 112;
+      static const size_t scale_cap = [] {
+        const char* env = std::getenv("SM_PREROT_SCALE_CAP");
+        const int parsed = env == nullptr ? 112 : std::atoi(env);
+        return static_cast<size_t>(parsed > 0 ? parsed : 112);
+      }();
+      static const size_t general_cap = [] {
+        const char* env = std::getenv("SM_PREROT_CAP");
+        if (env == nullptr) return static_cast<size_t>(112);
+        const int parsed = std::atoi(env);
+        return static_cast<size_t>(parsed > 0 ? parsed : 0);
+      }();
+      if ((uniform_scale || aniso) && prerot_pts > scale_cap)
+        prerot_pts = scale_cap;
       else if (small_local_lv1 && prerot_pts > 320)
         prerot_pts = 320;
       else if (model.from_contour && scene_pixels >= 8000000 && prerot_pts > 128)
@@ -5964,6 +5979,9 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
       else if (model.from_contour && sweep_level == 1 && lv0_min_dim >= 140 &&
                prerot_pts > 256)
         prerot_pts = 256;
+      if (general_cap > 0 && large_scene_int8 && scene_pixels < 8000000 &&
+          prerot_pts > general_cap)
+        prerot_pts = general_cap;
       const int cw = pair_field->width;
       const int ch = pair_field->height;
       if (ignores_local_polarity(model)) {
@@ -6994,25 +7012,50 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
         const int parsed = std::atoi(env);
         return parsed >= 1 ? parsed : 1;
       }();
+      static const double polish_skip_ratio = [] {
+        const char* env = std::getenv("SM_POLISH_SKIP_RATIO");
+        const double parsed = env == nullptr ? 0.85 : std::atof(env);
+        return parsed > 0.0 ? parsed : 0.0;
+      }();
+      double polish_top_score = 0.0;
+      if (options.num_matches == 1 && polish_skip_ratio > 0.0) {
+        for (const Candidate& c : candidates)
+          polish_top_score = std::max(polish_top_score, c.score);
+      }
       auto polish_slice = [&](int begin_idx, int end_idx) {
         std::vector<Candidate> slice;
         for (int idx = begin_idx; idx < end_idx; ++idx) {
           const Candidate& candidate = candidates[static_cast<size_t>(idx)];
+          if (options.num_matches == 1 && polish_skip_ratio > 0.0 &&
+              candidate.score < polish_skip_ratio * polish_top_score) {
+            slice.push_back(candidate);
+            continue;
+          }
           Candidate best = candidate;
           if (auto_deep_sweep)
             best.score = score_at_aniso(
                 model, scene, top, std::cos(best.angle), std::sin(best.angle),
                 best.row_scale, best.col_scale, best.row, best.column, 0.0);
+          struct PolishAng {
+            double angle;
+            double cos_a;
+            double sin_a;
+          };
+          std::vector<PolishAng> polish_angles;
+          for (double angle = candidate.angle - coarse_pass_angle_units * angle_step;
+               angle <= candidate.angle + coarse_pass_angle_units * angle_step;
+               angle += angle_step) {
+            polish_angles.push_back({angle, std::cos(angle), std::sin(angle)});
+          }
+          const int scale_lo = uniform_scale ? -1 : 0;
+          const int scale_hi = uniform_scale ? 1 : 0;
           for (double row = candidate.row - coarse_pass_units * step;
                row <= candidate.row + coarse_pass_units * step; row += step) {
             for (double column = candidate.column - coarse_pass_units * step;
                  column <= candidate.column + coarse_pass_units * step; column += step) {
-              for (double angle = candidate.angle - coarse_pass_angle_units * angle_step;
-                   angle <= candidate.angle + coarse_pass_angle_units * angle_step;
-                   angle += angle_step) {
-                const double cos_a = std::cos(angle), sin_a = std::sin(angle);
-                const int scale_lo = uniform_scale ? -1 : 0;
-                const int scale_hi = uniform_scale ? 1 : 0;
+              for (const PolishAng& pa : polish_angles) {
+                const double angle = pa.angle;
+                const double cos_a = pa.cos_a, sin_a = pa.sin_a;
                 for (int si = scale_lo; si <= scale_hi; ++si) {
                   const double rsc = uniform_scale
                       ? std::clamp(candidate.row_scale + si * 0.5 * coarse_scale_step,
@@ -7159,6 +7202,24 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
 
   for (int level = top - 1; level >= 0; --level) {
     if (level == 0 && level_zero_ablate == 2) continue;
+    static const double level_pre_prune_ratio = [] {
+      const char* env = std::getenv("SM_LEVEL_PRE_PRUNE_RATIO");
+      const double parsed = env == nullptr ? 0.85 : std::atof(env);
+      return parsed > 0.0 ? parsed : 0.0;
+    }();
+    if (level_pre_prune_ratio > 0.0 && options.num_matches == 1 &&
+        candidates.size() > 1) {
+      double best_in = 0.0;
+      for (const Candidate& c : candidates)
+        best_in = std::max(best_in, c.score);
+      std::vector<Candidate> kept_in;
+      kept_in.reserve(candidates.size());
+      for (const Candidate& c : candidates) {
+        if (c.score >= level_pre_prune_ratio * best_in)
+          kept_in.push_back(c);
+      }
+      if (!kept_in.empty()) candidates.swap(kept_in);
+    }
     const ModelLevel* level_override =
         level == 0 && candidates.size() > 4 &&
                 !model.fast_level0.points.empty()
