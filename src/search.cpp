@@ -5577,10 +5577,20 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
       // scaled pair went from 15-20 ms to 20.7-21.5 ms with identical results.
       const double r_top = std::max(
           1.0, model_radius / static_cast<double>(1 << (model.from_contour ? sweep_level : top)));
+      static const double coarse_scale_min_step = [] {
+        const char* env = std::getenv("SM_COARSE_SCALE_MIN_STEP");
+        const double parsed = env == nullptr ? 0.08 : std::atof(env);
+        return parsed > 0.0 ? parsed : 0.08;
+      }();
+      static const double coarse_scale_max_step = [] {
+        const char* env = std::getenv("SM_COARSE_SCALE_MAX_STEP");
+        const double parsed = env == nullptr ? 0.12 : std::atof(env);
+        return parsed > 0.0 ? parsed : 0.12;
+      }();
       const double geom_coarse_scale_step =
           model.from_contour
-              ? std::clamp(1.8 / r_top, 0.05, 0.09)
-              : std::clamp(1.8 / r_top, 0.035, 0.12);
+              ? std::clamp(1.8 / r_top, coarse_scale_min_step, 0.09)
+              : std::clamp(1.8 / r_top, coarse_scale_min_step, coarse_scale_max_step);
       coarse_scale_step = std::min(
           options.scale_step * static_cast<double>(1 << (model.from_contour ? sweep_level : top)),
           geom_coarse_scale_step);
