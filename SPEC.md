@@ -183,7 +183,11 @@ A/B 会话中位 3.4067 ms，verify 3.36–3.43 ms。Phase 4 阶段目标 ≤3.0
 - `41099c7`：final GN 迭代 8→6（10 步质心窗吸收，gates 通过）；ratio `0.9761`。
 - `09e4649`：coarse polish 跳过粗分低于 top 分数 0.9× 的候选（未 polish 候选仍保留）；
   ratio `0.9774`。
-- 最新 A/B 7 对：`1.9096 → 1.8664 ms`；verify 单次 `1.8476 ms` PASS；
+- `cf9f844`：层级精修前按入层分数裁剪（单目标：低于 top 0.9× 的候选直接丢弃）；
+  ratio `0.9663`。
+- `ccbf463`：将精修前裁剪扩展到多目标（保留至少 num_matches+2 个高分候选）；
+  ratio `0.9617`。
+- 最新 A/B 7 对：`1.7003 → 1.6351 ms`；verify 单次 `1.6021 ms` PASS；
   clean 12/12（max_pos 0.350、max_ang 0.240°、max_scale 0.0040）、stress30 召回 10/10
   （stress 姿态误差 3.84 px / 1.42° / 0.039，该分数不被硬门约束，用于回归跟踪）。
 - 主要被拒：GN 迭代 8→4…7（旧配置 clean 精度失败；当前宽窗下 6 通过）、GN 窗 2/3（精度失败）、
@@ -195,4 +199,6 @@ A/B 会话中位 3.4067 ms，verify 3.36–3.43 ms。Phase 4 阶段目标 ≤3.0
   iters6 下更稀疏角度 12.5/13/14（clean/stress 精度失败）、iters6 下 GN 窗 6/8（clean 精度失败）、
   coarse NMS 3.0（A/B 1.0062）、spin 300000（A/B 0.9816）、pool dispatch 精简（A/B 1.0090）、
   top-2+spin300k 组合（A/B 1.0109）、位置步长 1.0625+（stress 漏检）、
-  prerot 点表 96/88/80/64（硬门失败）等，均记录在 `bench_history.log`。
+  prerot 点表 96/88/80/64（硬门失败）、多目标 pre-prune extra 2→1（A/B 1.0655）、
+  auto angle-step radius scale 1.0→0.5（A/B 1.0187）、GN 收敛阈值含尺度项（A/B 1.0191）
+  等，均记录在 `bench_history.log`。
