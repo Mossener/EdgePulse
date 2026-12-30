@@ -6990,8 +6990,8 @@ std::vector<FoundPose> find_shape_model_impl(const ShapeModel& model,
     }
     static const size_t coarse_nms_topk = [] {
       const char* env = std::getenv("SM_COARSE_NMS_TOPK");
-      const int parsed = env == nullptr ? 256 : std::atoi(env);
-      return parsed > 0 ? static_cast<size_t>(parsed) : size_t{256};
+      const int parsed = env == nullptr ? 128 : std::atoi(env);
+      return parsed > 0 ? static_cast<size_t>(parsed) : size_t{128};
     }();
     if (coarse_nms_topk > 0 && candidates.size() > coarse_nms_topk) {
       std::nth_element(candidates.begin(),
