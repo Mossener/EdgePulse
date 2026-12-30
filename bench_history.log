@@ -95,3 +95,4 @@
 2026-12-30T12:27+08:00 | — | REJECT | — | — | — | — | Phase4 H70: polish skip ratio 0.9->0.902; verify PASS gates unchanged; AB 7p ref 1.2033 cand 1.2234 ratio 1.0167 REJECT (rolled back)
 2026-12-30T12:50+08:00 | — | REJECT | — | — | — | — | Phase4 H71: level pre-prune ratio 0.9->0.85 (and 0.8/0.7 single-pass gates ok); verify PASS 1.1932; AB 7p ref 1.1779 cand 1.1937 ratio 1.0134 REJECT (rolled back)
 2026-12-30T13:00+08:00 | — | ACCEPT | 1.1531 | 0.824 | 1.425 | 1.263 | Phase4 H72: lower multi-target coarse cluster survivor cap 160->64 (SM_COARSE_CLUSTER_CAP default 64, still >= level_candidates via max); verify 1.1407 PASS clean 12/12 (max_pos 0.369 max_ang 0.258 scale 0.0045) stress30 10/10; AB 7p ref 1.2095 cand 1.1531 ratio 0.9534
+2026-12-30T13:12+08:00 | — | REJECT | — | — | — | — | Phase4 H73: lower multi-target coarse cluster cap 64->48; verify PASS 1.1882 gates unchanged; AB 7p ref 1.1787 cand 1.2169 ratio 1.0324 REJECT (rolled back)
