@@ -1259,7 +1259,13 @@ Candidate refine_field_gn(const ShapeModel& model, const ScenePyramid& scene, co
     }
     const std::size_t middle = total_obs / 2;
     std::nth_element(magnitudes.begin(), magnitudes.begin() + middle, magnitudes.end());
-    const double threshold = magnitudes[middle] * kMadSigma;
+    static const double gn_mad_sigma = [] {
+      const char* env = std::getenv("SM_GN_MAD_SIGMA");
+      const double parsed = env == nullptr ? 2.0 : std::atof(env);
+      return parsed > 0.0 ? parsed : 2.0;
+    }();
+    const double threshold =
+        magnitudes[middle] * (gn_mad_sigma > 0.0 ? gn_mad_sigma : kMadSigma);
 
     const int order = with_scale ? kN : kN - 1;
     double m[kN][kN] = {};
